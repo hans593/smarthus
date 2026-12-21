@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0a0d0c">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Smarthus</title>
+<style>
+body{background:#0a0d0c;color:#f2f1ee;font:16px/1.5 system-ui,sans-serif;max-width:640px;margin:0 auto;padding:24px}
+button{font:inherit;padding:10px 18px;border-radius:8px;border:1px solid #444;background:#222;color:inherit;cursor:pointer}
+li{margin:4px 0}
+</style>
+</head>
+<body>
+<h1>Smarthus</h1>
+<main id="main">Laster …</main>
+<script src="config.js"></script>
+<script>
+const C = window.SMARTHUS || {};
+const main = document.getElementById('main');
+function show(text, button, onClick) {
+  main.textContent = '';
+  const p = document.createElement('p'); p.textContent = text; main.appendChild(p);
+  if (button) { const b = document.createElement('button'); b.textContent = button; b.onclick = onClick; main.appendChild(b); }
+}
+(async () => {
+  if (!C.authUrl || !C.dataUrl) return show('Siden er ikke satt opp ennå. Fyll ut config.js.');
+  let auth;
+  try { auth = (await import('https://esm.sh/@neon/auth@0.8.2')).createAuthClient(C.authUrl); }
+  catch { return show('Kunne ikke laste innloggingen. Prøv igjen senere.'); }
+  const out = async () => { await auth.signOut(); location.reload(); };
+  const s = await auth.getSession().catch(() => null);
+  if (!s?.data?.session) return show('Logg inn for å se dataene.', 'Logg inn med Google',
+    () => auth.signIn.social({ provider: 'google', callbackURL: location.origin + location.pathname }));
+  const token = await auth.getJWTToken().catch(() => null);
+  if (!token) return show('Fikk ikke token. Logg ut og inn på nytt.', 'Logg ut', out);
+  const r = await fetch(C.dataUrl, { headers: { authorization: 'Bearer ' + token } }).catch(() => null);
+  if (!r?.ok) return show(r?.status === 403 ? 'Denne kontoen har ikke tilgang.' : 'Kunne ikke laste data.', 'Logg ut', out);
+  const names = (await r.json()).names || [];
+  show(names.length ? 'Datakilder som er hentet:' : 'Ingen data ennå.', 'Logg ut', out);
+  const ul = document.createElement('ul');
+  for (const n of names) { const li = document.createElement('li'); li.textContent = n.replace(/\.json$/, ''); ul.appendChild(li); }
+  main.appendChild(ul);
+})();
+</script>
+</body>
+</html>
