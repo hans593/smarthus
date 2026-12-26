@@ -12,7 +12,7 @@ with psycopg.connect(url) as con:
     con.execute("alter table site_files add column if not exists md5 text")
     have = dict(con.execute("select name, md5 from site_files where gz is not null").fetchall())
     n = skip = 0; raw = packed = 0
-    files = sys.argv[1:] or sorted(glob.glob("site/*.json"))  # valgfritt: bare navngitte filer
+    files = sys.argv[1:] or sorted(f for f in glob.glob("site/*.json") if not f.endswith("providers.json"))  # valgfritt: bare navngitte filer
     skip_names = {x.strip() for x in os.environ.get("SKIP_FILES", "").split(",") if x.strip()}  # filer en annen jobb eier (unngår å overskrive nyere kopi)
     files = [f for f in files if os.path.basename(f) not in skip_names]
     for f in [f for f in files if not os.path.exists(f)]: print("Finnes ikke i denne kjøringen, hopper over:", f)

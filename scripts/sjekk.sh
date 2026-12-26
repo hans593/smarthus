@@ -9,6 +9,9 @@ bad(){ echo "  FEIL $1"; fail=1; }
 echo "Siden (site/index.html)"
 if node -e "const s=require('fs').readFileSync('site/index.html','utf8');const m=s.match(/<script>([\s\S]*)<\/script>/);if(!m)throw new Error('ingen script-blokk');new Function(m[1].replace(/import\(/g,'(0,()=>0)('))" 2>/tmp/sjekk_err; then ok "JavaScript-syntaks"; else bad "JavaScript: $(head -c 300 /tmp/sjekk_err)"; fi
 
+echo "Leverandørlisten"
+if python3 -c "import json,os;[os.stat('scripts/'+s) for p in json.load(open('site/providers.json')).values() for s in p['scripts']]" 2>/tmp/sjekk_err; then ok "providers.json"; else bad "providers.json: $(tail -c 200 /tmp/sjekk_err)"; fi
+
 echo "Python-scripts"
 for f in scripts/*.py; do python3 -m py_compile "$f" 2>/tmp/sjekk_err && ok "$f" || bad "$f: $(head -c 200 /tmp/sjekk_err)"; done
 find scripts -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null

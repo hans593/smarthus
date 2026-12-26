@@ -11,11 +11,24 @@
 body{background:#0a0d0c;color:#f2f1ee;font:16px/1.5 system-ui,sans-serif;max-width:640px;margin:0 auto;padding:24px}
 button{font:inherit;padding:10px 18px;border-radius:8px;border:1px solid #444;background:#222;color:inherit;cursor:pointer}
 li{margin:4px 0}
+input,select{font:inherit;display:block;width:100%;box-sizing:border-box;padding:8px;margin:2px 0 10px;border-radius:8px;border:1px solid #444;background:#161816;color:inherit}
+.kort{border:1px solid #333;border-radius:10px;padding:12px;margin:8px 0;display:flex;justify-content:space-between;gap:12px;align-items:center}
+.liten{font-size:14px;color:#aaa}
 </style>
 </head>
 <body>
 <h1>Smarthus</h1>
 <main id="main">Laster …</main>
+<section id="tilk" hidden>
+<h2>Tilkoblinger</h2>
+<div id="liste"></div>
+<form id="ny" autocomplete="off">
+<label>Legg til leverandør<select id="valg"></select></label>
+<div id="felt"></div>
+<button id="lagre" hidden>Lagre</button>
+</form>
+<p id="melding" role="status"></p>
+</section>
 <script src="config.js"></script>
 <script>
 const C = window.SMARTHUS || {};
@@ -45,6 +58,62 @@ async function getToken(auth, dbg) {
   return null;
 }
 
+const $ = id => document.getElementById(id);
+function el(tag, text, cls) { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; }
+
+// Siden «Tilkoblinger». Verdiene sendes til ctl og lagres kryptert; de hentes aldri tilbake hit.
+async function connectionsPage(auth) {
+  const providers = await (await fetch('providers.json')).json();
+  const call = async (method, body, query = '') => {
+    const token = await getToken(auth, []);
+    const r = await fetch(C.ctlUrl + query, { method, headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: body && JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'feil ' + r.status);
+    return j;
+  };
+  const say = text => { $('melding').textContent = text; };
+  const list = async () => {
+    const { connections } = await call('GET');
+    $('liste').textContent = '';
+    if (!connections.length) $('liste').append(el('p', 'Ingen tilkoblinger ennå.', 'liten'));
+    for (const c of connections) {
+      const card = el('div', '', 'kort'), info = el('div'), del = el('button', 'Fjern');
+      const status = c.last_error ? 'Feil: ' + c.last_error
+        : c.last_used ? 'Tilkoblet, sist brukt ' + new Date(c.last_used).toLocaleString('nb-NO') : 'Lagret, ikke prøvd ennå';
+      info.append(el('div', providers[c.provider]?.name || c.provider), el('div', status, 'liten'));
+      del.onclick = async () => {
+        if (!confirm('Fjerne påloggingen til ' + (providers[c.provider]?.name || c.provider) + '?')) return;
+        try { await call('DELETE', null, '?provider=' + encodeURIComponent(c.provider)); say('Fjernet.'); await list(); }
+        catch (e) { say('Kunne ikke fjerne: ' + e.message); }
+      };
+      card.append(info, del); $('liste').append(card);
+    }
+  };
+  $('valg').append(new Option('Velg …', ''), ...Object.entries(providers).map(([id, p]) => new Option(p.name, id)));
+  $('valg').onchange = () => {
+    $('felt').textContent = ''; say('');
+    const p = providers[$('valg').value];
+    $('lagre').hidden = !p;
+    for (const [name, label] of Object.entries(p?.fields || {})) {
+      const l = el('label', label), i = el('input');
+      i.name = name; i.required = true; i.autocomplete = 'new-password';
+      i.type = /PASSWORD|SECRET|TOKEN|KEY|PAT/.test(name) ? 'password' : 'text';
+      l.append(i); $('felt').append(l);
+    }
+  };
+  $('ny').onsubmit = async e => {
+    e.preventDefault();
+    const fields = Object.fromEntries([...$('felt').querySelectorAll('input')].map(i => [i.name, i.value]));
+    try {
+      await call('POST', { provider: $('valg').value, fields });
+      $('valg').value = ''; $('valg').onchange(); say('Lagret.'); await list();
+    } catch (err) { say('Kunne ikke lagre: ' + err.message); }
+  };
+  $('tilk').hidden = false;
+  await list().catch(e => say('Kunne ikke hente tilkoblingene: ' + e.message));
+}
+
 (async () => {
   if (!C.authUrl || !C.dataUrl) return show('Siden er ikke satt opp ennå. Fyll ut config.js.');
   let auth;
@@ -64,6 +133,7 @@ async function getToken(auth, dbg) {
   const ul = document.createElement('ul');
   for (const n of names) { const li = document.createElement('li'); li.textContent = n.replace(/\.json$/, ''); ul.appendChild(li); }
   main.appendChild(ul);
+  if (C.ctlUrl) await connectionsPage(auth);
 })();
 </script>
 </body>
