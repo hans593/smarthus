@@ -41,6 +41,9 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 .c{background:linear-gradient(160deg,#1f2825,#161c1a);border:1px solid #ffffff0d;border-radius:14px;padding:13px}
 .big{font-size:34px;font-weight:600;letter-spacing:-.02em;line-height:1.2;font-variant-numeric:tabular-nums}
 .spark{width:100%;height:48px;display:block;margin-top:8px}
+.wide{grid-column:1/-1}.figs{display:flex;flex-wrap:wrap;gap:8px 26px;margin:6px 0}.figs span{display:block;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}.figs b{font-size:22px;font-variant-numeric:tabular-nums}
+.graf{margin-top:16px}.graf .gt{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--mut)}.graf .gt output{color:var(--fg);font-variant-numeric:tabular-nums;text-align:right}
+.graf svg{display:block;width:100%;height:130px;margin-top:6px;touch-action:pan-y}.graf .gx{display:flex;justify-content:space-between;font-size:11px;color:var(--mut)}
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--grid)}.row:last-child{border:0}
 </style>
 </head>
@@ -91,7 +94,7 @@ const ICONS = {
 };
 const COLORS = ['#7eaddb', '#8fc58a', '#e08363', '#d8a747', '#a97a9b'];
 const MODES = { 1: 'Ledig', 2: 'Venter på bil', 3: 'Lader', 5: 'Ferdig ladet' };
-let auth, providers = {}, homes = [], connections = [], files = {}, updated = '', tab = decodeURIComponent(location.hash.slice(1)) || 'oversikt';
+let auth, providers = {}, control = [], commands = [], homes = [], connections = [], files = {}, updated = '', tab = decodeURIComponent(location.hash.slice(1)) || 'oversikt';
 const say = text => { $('melding').textContent = text; };
 const signOut = async () => { await auth.signOut(); location.reload(); };
 
@@ -111,6 +114,7 @@ async function load() {
   files = { ...data.files };
   for (const [name, gz] of Object.entries(data.gz || {})) files[name] = await unzip(gz);
   updated = data.ts; homes = setup.homes; connections = setup.connections;
+  control = setup.control || []; commands = setup.commands || [];
 }
 
 // Det vi kan vise for ett hjem, ut fra filene h<nr>-<kilde>.json.
@@ -122,25 +126,48 @@ const thermostats = h => has(h, 'devireg') ? file(h, 'devireg')?.devices || [] :
 const last = c => c.rows?.[c.rows.length - 1] || {};
 
 // Tibber: timesforbruk og pris (h<nr>-power.json) og sanntid fra Pulse (h<nr>-pulse.json).
-const meters = h => has(h, 'tibber') ? file(h, 'power')?.homes || [] : [];
+// En Tibber-konto kan ha flere adresser; bare de som har målt forbruk vises.
+const meters = h => has(h, 'tibber') ? (file(h, 'power')?.homes || []).filter(m => m.hourly?.length) : [];
 const pulse = (h, name) => (file(h, 'pulse')?.homes || []).find(p => p.name === name);
 const day = t => new Date(t).toDateString();
-function meterCard(h, m, color) {
-  const now = Date.now(), price = m.prices?.filter(p => Date.parse(p.from) <= now).pop();
-  const today = (m.hourly || []).filter(r => day(r.from) === day(now));
-  const month = (m.hourly || []).filter(r => new Date(r.from).getMonth() === new Date().getMonth() && new Date(r.from).getFullYear() === new Date().getFullYear());
-  const sum = (list, k) => list.reduce((a, r) => a + (r[k] || 0), 0);
-  const live = pulse(h, m.name)?.rows?.slice(-1)[0];
-  const fresh = live && now - Date.parse(live.t) < 3600000;
-  return `<div class="c"><div class="s">${esc(m.name || 'Strømmåler')}</div>
-    <div class="big">${fresh ? nf(live.w / 1000) + ' kW' : today.length ? nf(sum(today, 'kwh')) + ' kWh' : '–'}</div>
-    <div class="s">${fresh ? 'Målt ' + when(live.t) : 'Forbruk i dag'}</div>
-    ${fresh && today.length ? `<div class="s">I dag: ${nf(sum(today, 'kwh'))} kWh</div>` : ''}
-    ${price ? `<div class="s">Strømpris nå: ${nf(price.total, 2)} kr/kWh</div>` : ''}
-    ${month.length ? `<div class="s">Denne måneden: ${nf(sum(month, 'kwh'), 0)} kWh, ${nf(sum(month, 'cost'), 0)} kr</div>` : ''}
-    ${spark((m.hourly || []).slice(-48).map(r => ({ t: r.from, w: r.kwh })), color)}<div class="s">Siste 48 målte timer</div></div>`;
+// Søylegraf med to hjelpelinjer. Verdien vises over grafen når man holder over eller trykker på en søyle.
+function bars(title, items, unit, color, decimals = 1) {
+  if (items.length < 2) return '';
+  const max = Math.max(...items.map(i => i.v), 0.1), w = 320 / items.length;
+  const rects = items.map((i, n) => { const h = Math.max(0, i.v) / max * 108; return `<g data-tip="${esc(i.tip + ': ' + nf(i.v, decimals) + ' ' + unit)}">
+    <rect x="${(n * w).toFixed(2)}" y="0" width="${w.toFixed(2)}" height="120" fill="transparent"/>
+    <rect x="${(n * w + w * .15).toFixed(2)}" y="${(120 - h).toFixed(2)}" width="${(w * .7).toFixed(2)}" height="${h.toFixed(2)}" rx="1.5" fill="${color}"/></g>`; }).join('');
+  return `<div class="graf"><div class="gt"><span>${title} (maks ${nf(max, decimals)} ${unit})</span><output></output></div>
+    <svg viewBox="0 0 320 120" preserveAspectRatio="none" role="img" aria-label="${title}"><path d="M0 12H320M0 66H320M0 119.5H320" stroke="var(--grid)" vector-effect="non-scaling-stroke"/>${rects}</svg>
+    <div class="gx"><span>${esc(items[0].x)}</span><span>${esc(items[Math.floor(items.length / 2)].x)}</span><span>${esc(items[items.length - 1].x)}</span></div></div>`;
 }
-
+const hm = t => new Date(t).toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' });
+const dm = t => new Date(t).toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' });
+function meterCard(h, m, color, many) {
+  const now = Date.now(), prices = (m.prices || []).filter(p => day(p.from) === day(now) || Date.parse(p.from) > now);
+  const price = (m.prices || []).filter(p => Date.parse(p.from) <= now && now - Date.parse(p.from) < 3600000).pop();
+  const sum = (list, k) => list.reduce((a, r) => a + (r[k] || 0), 0);
+  const days = new Map();
+  for (const r of m.hourly) { const k = day(r.from), d = days.get(k) || { t: r.from, kwh: 0, cost: 0 }; d.kwh += r.kwh || 0; d.cost += r.cost || 0; days.set(k, d); }
+  const latest = [...days.values()].pop(), d = new Date();
+  const month = m.hourly.filter(r => new Date(r.from).getMonth() === d.getMonth() && new Date(r.from).getFullYear() === d.getFullYear());
+  const live = pulse(h, m.name)?.rows?.slice(-1)[0], fresh = live && now - Date.parse(live.t) < 3600000;
+  const figs = [];
+  if (fresh) figs.push(['Akkurat nå', nf(live.w / 1000) + ' kW']);
+  if (price) figs.push(['Pris nå', nf(price.total, 2) + ' kr/kWh']);
+  figs.push([day(latest.t) === day(now) ? 'I dag' : dm(latest.t), nf(latest.kwh) + ' kWh']);
+  if (month.length) figs.push(['Denne måneden', nf(sum(month, 'kwh'), 0) + ' kWh'], ['Kostnad måneden', nf(sum(month, 'cost'), 0) + ' kr']);
+  return `<div class="c wide">${many ? `<div class="s">${esc(m.name)}</div>` : ''}<div class="figs">${figs.map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>
+    ${bars('Forbruk time for time', m.hourly.slice(-48).map(r => ({ v: r.kwh, x: dm(r.from) + ' ' + hm(r.from), tip: dm(r.from) + ' kl. ' + hm(r.from) })), 'kWh', color, 2)}
+    ${bars('Forbruk per dag', [...days.values()].slice(-30).map(x => ({ v: x.kwh, x: dm(x.t), tip: dm(x.t) })), 'kWh', color)}
+    ${bars('Strømpris i dag og i morgen', prices.map(p => ({ v: p.total, x: dm(p.from) + ' ' + hm(p.from), tip: dm(p.from) + ' kl. ' + hm(p.from) })), 'kr/kWh', '#e3b252', 2)}
+    <div class="s" style="margin-top:10px">Siste målte time: ${when(m.hourly[m.hourly.length - 1].from)}</div></div>`;
+}
+function bindGraphs() {
+  for (const g of main.querySelectorAll('.graf')) g.querySelector('svg').onpointermove = g.querySelector('svg').onpointerdown = e => {
+    const bar = e.target.closest('[data-tip]'); if (bar) g.querySelector('output').textContent = bar.dataset.tip;
+  };
+}
 function spark(rows, color) {
   if (rows.length < 2) return '';
   const t = rows.map(r => Date.parse(r.t)), max = Math.max(0.1, ...rows.map(r => r.w || 0));
@@ -159,13 +186,40 @@ function hero(h, color, link) {
   return `<section class="hero" style="--pl:${color}" ${link ? `data-go="h${h.id}"` : ''}><div class="hl"><span class="hd"></span><h2>${esc(h.name)}</h2>${chip}</div>
     <div class="hc">${keys.map(([l, v]) => `<div class="hk"><span>${l}</span><b>${v}</b></div>`).join('')}</div></section>`;
 }
+// Temperaturstyring vises bare for godkjente termostater. Siste kommando står under.
+function controls(h, d) {
+  const same = c => c.home_id === h.id && c.device_id === d.id;
+  const c = commands.find(same);
+  const text = c && { venter: 'venter', sender: 'sendes', ok: 'utført', feil: 'feilet', utløpt: 'ikke utført (for gammel)' }[c.status];
+  const log = c ? `<div class="${c.status === 'feil' ? 'bad' : 's'}">${nf(c.temp)} °C ${text}, ${when(c.created_at)}${c.message ? ': ' + esc(c.message) : ''}</div>` : '';
+  if (!control.some(same)) return log;
+  return `<form class="styr" data-home="${h.id}" data-device="${esc(d.id)}" data-name="${esc(d.name)}"><label>Ny temperatur
+    <input type="number" min="5" max="28" step="0.5" value="${d.target ?? 18}" required></label><button>Endre</button></form>${log}`;
+}
+function bindControls() {
+  for (const f of main.querySelectorAll('.styr')) f.onsubmit = async e => {
+    e.preventDefault();
+    const temp = Number(f.querySelector('input').value);
+    if (!confirm(`Sette ${f.dataset.name} til ${nf(temp)} °C?`)) return;
+    f.querySelector('button').disabled = true;
+    try {
+      await api(C.ctlUrl, 'POST', { home_id: Number(f.dataset.home), device_id: f.dataset.device, temp, confirm: true });
+      say('Sendt. Det tar omtrent ett minutt.'); await load(); render();
+      let tries = 12;
+      const poll = setInterval(async () => {
+        await load(); if (tab !== 'innstillinger') render();
+        if (!--tries || !commands.some(c => c.status === 'venter' || c.status === 'sender')) { clearInterval(poll); say(''); }
+      }, 15000);
+    } catch (err) { say('Det gikk ikke: ' + err.message); f.querySelector('button').disabled = false; }
+  };
+}
 function homeView(h, color) {
   let out = hero(h, color);
   const th = thermostats(h);
   if (th.length) out += '<h3>Gulvvarme</h3><div class="cards">' + th.map(d => `<div class="c"><div class="s">${esc(d.name)}</div><div class="big">${nf(d.temp)} °C</div>
-    <div class="s">${d.connected ? 'Ønsket ' + nf(d.target) + ' °C' : '<span class="bad">Ingen kontakt</span>'}</div></div>`).join('') + '</div>';
+    <div class="s">${d.connected ? 'Ønsket ' + nf(d.target) + ' °C' : '<span class="bad">Ingen kontakt</span>'}</div>${controls(h, d)}</div>`).join('') + '</div>';
   const mt = meters(h);
-  if (mt.length) out += '<h3>Strøm</h3><div class="cards">' + mt.map(m => meterCard(h, m, color)).join('') + '</div>';
+  if (mt.length) out += '<h3>Strøm</h3><div class="cards">' + mt.map(m => meterCard(h, m, color, mt.length > 1)).join('') + '</div>';
   const ch = chargers(h);
   if (ch.length) out += '<h3>Elbillader</h3><div class="cards">' + ch.map(c => { const r = last(c); return `<div class="c"><div class="s">${esc(c.name)}</div>
     <div class="big">${nf((r.w || 0) / 1000)} kW</div><div class="${r.m === 3 ? 'ok' : 's'}">${r.on === 0 ? 'Frakoblet nett' : MODES[r.m] || 'Ukjent status'}</div>
@@ -221,7 +275,7 @@ function render() {
   const color = i => COLORS[i % COLORS.length];
   const index = homes.findIndex(h => 'h' + h.id === tab);
   document.body.style.setProperty('--pl', index >= 0 ? color(index) : '#7eaddb');
-  if (index >= 0) main.innerHTML = homeView(homes[index], color(index));
+  if (index >= 0) { main.innerHTML = homeView(homes[index], color(index)); bindControls(); bindGraphs(); }
   else if (tab === 'innstillinger') { main.innerHTML = settingsView(); bindSettings(); }
   else main.innerHTML = homes.map((h, i) => hero(h, color(i), true)).join('') || '<div class="c s">Opprett ditt første hjem under Innstillinger.</div>';
   for (const s of main.querySelectorAll('[data-go]')) { s.style.cursor = 'pointer'; s.onclick = () => go(s.dataset.go); }

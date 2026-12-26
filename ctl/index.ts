@@ -1,6 +1,6 @@
 // Tilkoblinger: lagrer pålogging til leverandører kryptert (AES-256-GCM, nøkkel CRED_KEY). Feltene kan skrives og
-// slettes, men leses aldri tilbake til nettleseren. Ingen styring er slått på: den legges til én leverandør om gangen,
-// med hviteliste over enheter, bekreftelse og logg. Låser skal bare kunne låses, aldri åpnes.
+// slettes, men leses aldri tilbake til nettleseren. Styring: bare temperatur på DEVIreg-termostater i command_whitelist,
+// med bekreftelse og logg (tabellen commands). Uten GH_TOKEN og GH_REPO er styringen av. Låser skal bare kunne låses, aldri åpnes.
 import providers from '../site/providers.json';
 const allowed = (process.env.ALLOWED_EMAILS || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
 const origins = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -57,13 +57,39 @@ async function encrypt(context: string, fields: Record<string, string>) {
   return btoa(String.fromCharCode(...iv, ...data));
 }
 
+// Kommandoen legges i kø og utføres av arbeidsflyten styr.yml (samme Python-kode som leser termostaten).
+const controlOn = () => !!(process.env.GH_TOKEN && process.env.GH_REPO);
+async function command(req: Request, body: any, email: string) {
+  if (!controlOn()) return json(req, { error: 'styring er ikke slått på ennå' }, 503);
+  const home = Number(body.home_id) || 0, device = String(body.device_id || ''), temp = Number(body.temp);
+  if (body.confirm !== true) return json(req, { error: 'kommandoen må bekreftes' }, 400);
+  if (!(temp >= 5 && temp <= 28 && Number.isInteger(temp * 2))) return json(req, { error: 'velg 5–28 grader, i hele eller halve' }, 400);
+  if (!(await sql('select 1 from command_whitelist where home_id = $1 and device_id = $2', [home, device])).length)
+    return json(req, { error: 'termostaten er ikke godkjent for styring' }, 403);
+  const rows = await sql(`insert into commands (home_id, device_id, temp, requested_by) select $1, $2, $3, $4
+    where not exists (select 1 from commands where home_id = $1 and device_id = $2 and status in ('venter', 'sender') and created_at > now() - interval '10 minutes')
+    returning id`, [home, device, temp, email]);
+  if (!rows.length) return json(req, { error: 'forrige kommando er ikke ferdig ennå' }, 409);
+  const r = await fetch(`https://api.github.com/repos/${process.env.GH_REPO}/actions/workflows/styr.yml/dispatches`, {
+    method: 'POST', body: JSON.stringify({ ref: 'main' }),
+    headers: { authorization: 'Bearer ' + process.env.GH_TOKEN, accept: 'application/vnd.github+json', 'user-agent': 'smarthus-ctl' },
+  }).catch(() => null);
+  if (!r?.ok) {
+    await sql("update commands set status = 'feil', message = 'fikk ikke startet jobben', done_at = now() where id = $1", [rows[0].id]);
+    return json(req, { error: 'fikk ikke startet jobben på GitHub' }, 502);
+  }
+  return json(req, { ok: true });
+}
+
 // Hjem og tilkoblinger. Hver tilkobling hører til ett hjem; sletting av et hjem sletter tilkoblingene.
-async function connections(req: Request) {
+async function connections(req: Request, email: string) {
   const q = new URL(req.url).searchParams;
   if (req.method === 'GET') {
     return json(req, {
       homes: await sql('select id, name from homes order by id'),
       connections: await sql('select home_id, provider, updated_at, last_used, last_error from credentials'),
+      control: controlOn() ? await sql('select home_id, device_id from command_whitelist') : [],
+      commands: await sql('select home_id, device_id, temp, status, message, created_at from commands order by id desc limit 20'),
     });
   }
   if (req.method === 'DELETE') {
@@ -74,6 +100,7 @@ async function connections(req: Request) {
   }
   if (req.method !== 'POST') return json(req, { error: 'metoden støttes ikke' }, 405);
   const body: any = await req.json().catch(() => null);
+  if (body?.device_id !== undefined) return command(req, body, email);
   if (typeof body?.home === 'string') {
     const name = body.home.trim();
     if (!name || name.length > 60) return json(req, { error: 'skriv et navn på hjemmet' }, 400);
@@ -107,6 +134,6 @@ export default {
     let email: string | null = typeof payload.email === 'string' ? payload.email.toLowerCase() : null;
     if (!email && payload.sub) email = (await sql('select email from neon_auth."user" where id = $1', [payload.sub]))[0]?.email?.toLowerCase() ?? null;
     if (!email || !allowed.includes(email)) return json(req, { error: 'forbidden' }, 403);
-    try { return await connections(req); } catch { return json(req, { error: 'databasefeil' }, 500); }
+    try { return await connections(req, email); } catch { return json(req, { error: 'databasefeil' }, 500); }
   },
 };

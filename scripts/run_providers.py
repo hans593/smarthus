@@ -14,7 +14,7 @@ slow = os.environ.get("SLOW") == "true" or time.gmtime().tm_min < 20  # trege ki
 def connections():
     with psycopg.connect(url, autocommit=True) as con:
         rows = con.execute("select c.home_id, h.name, c.provider, c.data, c.last_error from credentials c join homes h on h.id = c.home_id").fetchall()
-    only = os.environ.get("WAIT_FOR")
+    only = os.environ.get("ONLY") or os.environ.get("WAIT_FOR")
     return [r for r in rows if not only or r[2] == only]
 
 def waiting_for_code(row):
