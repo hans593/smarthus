@@ -124,6 +124,7 @@ const has = (h, provider) => own(h).some(c => c.provider === provider);
 const chargers = h => has(h, 'zaptec') ? file(h, 'zaptec')?.chargers || [] : [];
 const thermostats = h => has(h, 'devireg') ? file(h, 'devireg')?.devices || [] : [];
 const last = c => c.rows?.[c.rows.length - 1] || {};
+const garden = h => has(h, 'gardena') ? file(h, 'gardena')?.devices || [] : [];
 
 // Tibber: timesforbruk (h<nr>-power.json) og sanntid fra Pulse (h<nr>-pulse.json).
 // En Tibber-konto kan ha flere adresser; bare de som har målt forbruk vises.
@@ -189,7 +190,7 @@ function controls(h, d) {
   const c = commands.find(same);
   const text = c && { venter: 'venter', sender: 'sendes', ok: 'utført', feil: 'feilet', utløpt: 'ikke utført (for gammel)' }[c.status];
   const log = c ? `<div class="${c.status === 'feil' ? 'bad' : 's'}">${nf(c.temp)} °C ${text}, ${when(c.created_at)}${c.message ? ': ' + esc(c.message) : ''}</div>` : '';
-  if (!control.some(same)) return log;
+  if (!controlKey || !control.some(same)) return log;
   return `<form class="styr" data-home="${h.id}" data-device="${esc(d.id)}" data-name="${esc(d.name)}"><label>Ny temperatur
     <input type="number" min="5" max="28" step="0.5" value="${d.target ?? 18}" required></label><button>Endre</button></form>${log}`;
 }
@@ -210,6 +211,34 @@ function bindControls() {
     } catch (err) { say('Det gikk ikke: ' + err.message); f.querySelector('button').disabled = false; }
   };
 }
+// Gardena: ventiler og jordsensorer. Knappene vises bare for godkjente ventiler.
+function gardenCard(h, d) {
+  const r = last(d), same = c => c.home_id === h.id && c.device_id === d.id;
+  const stale = r.link === 'OFFLINE' ? '<div class="bad">Ingen kontakt</div>' : '';
+  const foot = `<div class="s">${r.batt != null ? 'Batteri ' + r.batt + ' % · ' : ''}Sist målt ${when(r.t)}</div>`;
+  if (d.kind === 'sensor') return `<div class="c"><div class="s">${esc(d.name)}</div><div class="big">${nf(r.hum, 0)} %</div><div class="s">Jordfukt · ${nf(r.temp, 0)} °C i jorda</div>${stale}${foot}</div>`;
+  const c = commands.find(same);
+  const log = c ? `<div class="${c.status === 'feil' ? 'bad' : 's'}">${Number(c.temp) ? 'Vann ' + nf(c.temp, 0) + ' min' : 'Stopp'}, ${when(c.created_at)}${c.message ? ': ' + esc(c.message) : ''}</div>` : '';
+  const form = control.some(same) ? `<form class="vann" data-home="${h.id}" data-device="${esc(d.id)}" data-name="${esc(d.name)}"><label>Minutter
+    <select>${[5, 10, 20, 30].map(m => `<option${m === 10 ? ' selected' : ''}>${m}</option>`).join('')}</select></label><button value="start">Start vanning</button> <button value="stop">Stopp</button></form>` : '';
+  return `<div class="c"><div class="s">${esc(d.name)}</div><div class="big" style="font-size:24px">${r.act === 'CLOSED' ? 'Lukket' : esc(r.act || '–')}</div>${stale}${foot}${form}${log}</div>`;
+}
+function bindValves() {
+  for (const f of main.querySelectorAll('.vann')) f.onsubmit = async e => {
+    e.preventDefault();
+    const valve = e.submitter.value, minutes = Number(f.querySelector('select').value);
+    if (!confirm(valve === 'start' ? `Vanne ${f.dataset.name} i ${minutes} minutter?` : `Stoppe vanning: ${f.dataset.name}?`)) return;
+    for (const b of f.querySelectorAll('button')) b.disabled = true;
+    say('Sender …');
+    let text;
+    try {
+      const j = await api(C.ctlUrl, 'POST', { home_id: Number(f.dataset.home), device_id: f.dataset.device, valve, minutes, confirm: true });
+      text = 'Sendt. Ventilen melder ' + (j.state || 'ukjent') + '.';
+    } catch (err) { text = 'Det gikk ikke: ' + err.message; }
+    try { await load(); render(); } catch {}
+    say(text);
+  };
+}
 function homeView(h, color) {
   let out = hero(h, color);
   const th = thermostats(h);
@@ -217,12 +246,14 @@ function homeView(h, color) {
     <div class="s">${d.connected ? 'Ønsket ' + nf(d.target) + ' °C' : '<span class="bad">Ingen kontakt</span>'}</div>${controls(h, d)}</div>`).join('') + '</div>';
   const mt = meters(h);
   if (mt.length) out += '<h3>Strøm</h3><div class="cards">' + mt.map(m => meterCard(h, m, color, mt.length > 1)).join('') + '</div>';
+  const gd = garden(h);
+  if (gd.length) out += '<h3>Vanning og sensorer</h3><div class="cards">' + gd.map(d => gardenCard(h, d)).join('') + '</div>';
   const ch = chargers(h);
   if (ch.length) out += '<h3>Elbillader</h3><div class="cards">' + ch.map(c => { const r = last(c); return `<div class="c"><div class="s">${esc(c.name)}</div>
     <div class="big">${nf((r.w || 0) / 1000)} kW</div><div class="${r.m === 3 ? 'ok' : 's'}">${r.on === 0 ? 'Frakoblet nett' : MODES[r.m] || 'Ukjent status'}</div>
     ${r.kwh ? `<div class="s">Denne økten: ${nf(r.kwh)} kWh</div>` : ''}${spark(c.rows || [], color)}<div class="s">Sist målt ${when(r.t)}</div></div>`; }).join('') + '</div>';
   for (const c of own(h).filter(c => c.last_error)) out += `<div class="c bad">${esc(providers[c.provider]?.name || c.provider)}: ${esc(c.last_error)}</div>`;
-  if (!th.length && !ch.length && !mt.length) out += `<div class="c"><div class="s">${own(h).length ? 'Ingen målinger å vise ennå.' : 'Legg til utstyr under Innstillinger.'}</div></div>`;
+  if (!th.length && !ch.length && !mt.length && !gd.length) out += `<div class="c"><div class="s">${own(h).length ? 'Ingen målinger å vise ennå.' : 'Legg til utstyr under Innstillinger.'}</div></div>`;
   return out;
 }
 
@@ -276,7 +307,7 @@ function render() {
   const color = i => COLORS[i % COLORS.length];
   const index = homes.findIndex(h => 'h' + h.id === tab);
   document.body.style.setProperty('--pl', index >= 0 ? color(index) : '#7eaddb');
-  if (index >= 0) { main.innerHTML = homeView(homes[index], color(index)); bindControls(); bindGraphs(); }
+  if (index >= 0) { main.innerHTML = homeView(homes[index], color(index)); bindControls(); bindValves(); bindGraphs(); }
   else if (tab === 'innstillinger') { main.innerHTML = settingsView(); bindSettings(); }
   else main.innerHTML = homes.map((h, i) => hero(h, color(i), true)).join('') || '<div class="c s">Opprett ditt første hjem under Innstillinger.</div>';
   for (const s of main.querySelectorAll('[data-go]')) { s.style.cursor = 'pointer'; s.onclick = () => go(s.dataset.go); }

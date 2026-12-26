@@ -1,5 +1,5 @@
 // Tilkoblinger: lagrer pålogging til leverandører kryptert (AES-256-GCM, nøkkel CRED_KEY). Feltene kan skrives og
-// slettes, men leses aldri tilbake til nettleseren. Styring: bare temperatur på DEVIreg-termostater i command_whitelist,
+// slettes, men leses aldri tilbake til nettleseren. Styring: bare temperatur på DEVIreg-termostater og vanning med Gardena-ventiler, alt i command_whitelist,
 // med bekreftelse og logg (tabellen commands). GitHub-nøkkelen legges inn på siden og lagres kryptert; uten den er styringen av. Låser skal bare kunne låses, aldri åpnes.
 import providers from '../site/providers.json';
 const allowed = (process.env.ALLOWED_EMAILS || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
@@ -85,6 +85,53 @@ async function command(req: Request, body: any, email: string) {
   return json(req, { ok: true });
 }
 
+// Gardena: bare ventiler. Start vanning 1–30 min, eller stopp. Utføres direkte her og logges i commands
+// (temp = antall minutter, 0 = stopp). Raden får status 'sender', så jobben styr.yml aldri tar den.
+const GB = 'https://api.smart.gardena.dev/v1';
+async function gardena(s: Record<string, string>, id: string, attributes: Record<string, unknown>) {
+  const cid = s.GARDENA_CLIENT_ID;
+  const get = async (url: string, init: any) => (await fetch(url, { ...init, signal: AbortSignal.timeout(8000) }));
+  const t: any = await (await get('https://api.authentication.husqvarnagroup.dev/v1/oauth2/token', {
+    method: 'POST', body: new URLSearchParams({ grant_type: 'client_credentials', client_id: cid, client_secret: s.GARDENA_CLIENT_SECRET }) })).json().catch(() => ({}));
+  if (!t.access_token) throw new Error('Gardena godtok ikke nøklene');
+  const h = { Authorization: 'Bearer ' + t.access_token, 'X-Api-Key': cid, 'Authorization-Provider': 'husqvarna', 'Content-Type': 'application/vnd.api+json' };
+  const list: any = await (await get(GB + '/locations', { headers: h })).json().catch(() => ({}));
+  for (const l of list.data || []) {
+    const valve = async () => ((await (await get(`${GB}/locations/${l.id}`, { headers: h })).json().catch(() => ({}))) as any)
+      .included?.find((x: any) => x.type === 'VALVE' && x.id === id);
+    if (!(await valve())) continue;
+    const r = await get(`${GB}/command/${encodeURIComponent(id)}`, { method: 'PUT', headers: h, body: JSON.stringify({ data: { id: 'ctl-' + Date.now(), type: 'VALVE_CONTROL', attributes } }) });
+    if (!r.ok) throw new Error('Gardena svarte HTTP ' + r.status);
+    await new Promise(done => setTimeout(done, 2500));
+    return ((await valve().catch(() => null))?.attributes?.activity?.value ?? null) as string | null;
+  }
+  throw new Error('fant ikke ventilen');
+}
+async function water(req: Request, body: any, email: string) {
+  const home = Number(body.home_id) || 0, device = String(body.device_id || ''), cmd = body.valve;
+  const minutes = cmd === 'stop' ? 0 : Number(body.minutes);
+  if (body.confirm !== true) return json(req, { error: 'kommandoen må bekreftes' }, 400);
+  if (!['start', 'stop'].includes(cmd) || (cmd === 'start' && !(Number.isInteger(minutes) && minutes >= 1 && minutes <= 30)))
+    return json(req, { error: 'vanningstid må være 1–30 minutter' }, 400);
+  if (!(await sql('select 1 from command_whitelist where home_id = $1 and device_id = $2', [home, device])).length)
+    return json(req, { error: 'ventilen er ikke godkjent for styring' }, 403);
+  const stored = (await sql("select data from credentials where home_id = $1 and provider = 'gardena'", [home]))[0]?.data;
+  if (!stored) return json(req, { error: 'Gardena er ikke koblet til' }, 503);
+  // Stopp skal alltid slippe gjennom; ny start sperres mens en annen start pågår.
+  const rows = await sql(`insert into commands (home_id, device_id, temp, requested_by, status) select $1::int, $2::text, $3::numeric, $4::text, 'sender'
+    where $3::numeric = 0 or not exists (select 1 from commands where home_id = $1::int and device_id = $2::text and status = 'sender' and created_at > now() - interval '1 minute')
+    returning id`, [home, device, minutes, email]);
+  if (!rows.length) return json(req, { error: 'forrige kommando er ikke ferdig ennå' }, 409);
+  let state: string | null = null, error = '';
+  try {
+    state = await gardena(await decrypt(`${home}/gardena`, stored), device,
+      cmd === 'start' ? { command: 'START_SECONDS_TO_OVERRIDE', seconds: minutes * 60 } : { command: 'STOP_UNTIL_NEXT_TASK' });
+  } catch (e) { error = String((e as Error).message).slice(0, 200); }
+  await sql('update commands set status = $2, message = $3, done_at = now() where id = $1',
+    [rows[0].id, error ? 'feil' : 'ok', error || (state ? 'ventilen melder ' + state : 'sendt, ikke bekreftet')]);
+  return error ? json(req, { error }, 502) : json(req, { ok: true, state });
+}
+
 async function decrypt(context: string, stored: string): Promise<Record<string, string>> {
   const raw = Uint8Array.from(atob((process.env.CRED_KEY || '').trim()), c => c.charCodeAt(0));
   const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
@@ -101,7 +148,7 @@ async function connections(req: Request, email: string) {
       homes: await sql('select id, name from homes order by id'),
       connections: await sql('select home_id, provider, updated_at, last_used, last_error from credentials'),
       controlKey: !!(await saved()),
-      control: (await saved()) ? await sql('select home_id, device_id from command_whitelist') : [],
+      control: await sql('select home_id, device_id from command_whitelist'),
       commands: await sql('select home_id, device_id, temp, status, message, created_at from commands order by id desc limit 20'),
     });
   }
@@ -122,6 +169,7 @@ async function connections(req: Request, email: string) {
     await sql(`insert into app_secrets (name, data) values ('github', $1) on conflict (name) do update set data = excluded.data, updated_at = now()`, [enc]);
     return json(req, { ok: true });
   }
+  if (body?.valve !== undefined) return water(req, body, email);
   if (body?.device_id !== undefined) return command(req, body, email);
   if (typeof body?.home === 'string') {
     const name = body.home.trim();
