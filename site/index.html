@@ -2,48 +2,67 @@
 <html lang="nb">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0a0d0c">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <title>Smarthus</title>
 <style>
-body{background:#0a0d0c;color:#f2f1ee;font:16px/1.5 system-ui,sans-serif;max-width:640px;margin:0 auto;padding:24px}
-button{font:inherit;padding:10px 18px;border-radius:8px;border:1px solid #444;background:#222;color:inherit;cursor:pointer}
-li{margin:4px 0}
-input,select{font:inherit;display:block;width:100%;box-sizing:border-box;padding:8px;margin:2px 0 10px;border-radius:8px;border:1px solid #444;background:#161816;color:inherit}
-.kort{border:1px solid #333;border-radius:10px;padding:12px;margin:8px 0;display:flex;justify-content:space-between;gap:12px;align-items:center}
-.liten{font-size:14px;color:#aaa}
+/* Utseendet følger Kristoffers dashbord. */
+:root{--bg:#0a0d0c;--fg:#f2f1ee;--mut:#98a39d;--grid:#262e2b;--warn:#e3b252;--bad:#f0866a;--ok:#8fc58a;--pl:#7eaddb}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg)}
+body{background:radial-gradient(900px 420px at 88% -8%,#24485a55,transparent 62%),radial-gradient(800px 460px at -8% 6%,#2f5a3544,transparent 58%),var(--bg);background-attachment:fixed;color:var(--fg);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0 auto;padding:14px 14px 120px;max-width:1100px;min-height:100vh}
+h2{font-size:16px;margin:0}h3{font-size:12px;color:var(--mut);font-weight:600;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.07em}
+button,select,input{font:inherit;color:var(--fg)}
+button{cursor:pointer;background:#ffffff0f;border:1px solid var(--grid);border-radius:10px;padding:8px 14px}
+input,select{display:block;width:100%;background:#ffffff0a;border:1px solid var(--grid);border-radius:10px;padding:8px 10px;margin:4px 0 10px;color-scheme:dark}
+label{font-size:13px;color:var(--mut);display:block}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0 14px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px;letter-spacing:-.02em}
+.logo{width:34px;height:34px;border-radius:11px;background:linear-gradient(135deg,#7eaddb,#8fc58a 60%,#e3b252);display:grid;place-items:center;box-shadow:0 6px 18px #0008}
+svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.logo svg{width:20px;height:20px;stroke:#0c1210}
+.s{color:var(--mut);font-size:13px}
+.nav{position:fixed;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));z-index:20;display:flex;gap:2px;background:#101614e8;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid #ffffff14;border-radius:24px;padding:6px;box-shadow:0 14px 40px #000b;max-width:calc(100% - 16px);overflow-x:auto}
+.nav:empty{display:none}
+.nav button{background:none;border:0;border-radius:18px;padding:8px 9px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--mut);min-width:60px;white-space:nowrap}
+.nav button.on{background:#ffffff14;color:var(--fg)}.nav button.on svg{stroke:var(--pl)}
+.hero{position:relative;overflow:hidden;background:linear-gradient(135deg,color-mix(in srgb,var(--pl) 26%,#141917),#141917 70%);border:1px solid color-mix(in srgb,var(--pl) 35%,transparent);border-radius:20px;padding:16px;margin:0 0 14px;cursor:default}
+.hero::after{content:"";position:absolute;right:-40px;top:-40px;width:160px;height:160px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--pl) 40%,transparent),transparent 70%);pointer-events:none}
+.hero .hl{display:flex;align-items:center;gap:10px}
+.hero .hd{width:10px;height:10px;border-radius:50%;background:var(--pl);box-shadow:0 0 12px var(--pl)}
+.hero .hc{display:flex;flex-wrap:wrap;gap:8px 26px;margin-top:12px}
+.hero .hk span{display:block;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
+.hero .hk b{font-size:20px;font-variant-numeric:tabular-nums}
+.chip{font-size:12px;border-radius:999px;padding:3px 11px;border:1px solid currentColor;margin-left:auto;font-weight:600}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-bottom:10px}
+.c{background:linear-gradient(160deg,#1f2825,#161c1a);border:1px solid #ffffff0d;border-radius:14px;padding:13px}
+.big{font-size:34px;font-weight:600;letter-spacing:-.02em;line-height:1.2;font-variant-numeric:tabular-nums}
+.spark{width:100%;height:48px;display:block;margin-top:8px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--grid)}.row:last-child{border:0}
 </style>
 </head>
 <body>
-<h1>Smarthus</h1>
+<div class="top"><div class="brand"><span class="logo"><svg class="i" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7M5 10v10h14V10"/></svg></span>Smarthus</div><div class="s" id="upd"></div></div>
 <main id="main">Laster …</main>
-<section id="tilk" hidden>
-<h2>Hjem</h2>
-<form id="nyttHjem" autocomplete="off">
-<label>Nytt hjem<input id="hjemNavn" maxlength="60" required placeholder="For eksempel Hytta"></label>
-<button>Opprett hjem</button>
-</form>
-<div id="liste"></div>
-<form id="ny" autocomplete="off" hidden>
-<h2>Ny tilkobling</h2>
-<label>Hjem<select id="hjem" required></select></label>
-<label>Legg til leverandør<select id="valg"></select></label>
-<div id="felt"></div>
-<button id="lagre" hidden>Lagre</button>
-</form>
-<p id="melding" role="status"></p>
-</section>
+<p id="melding" role="status" class="s"></p>
+<nav class="nav" id="nav"></nav>
 <script src="config.js"></script>
 <script>
 const C = window.SMARTHUS || {};
-const main = document.getElementById('main');
+const $ = id => document.getElementById(id);
+const main = $('main');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nf = (v, d = 1) => v == null || isNaN(v) ? '–' : Number(v).toLocaleString('nb-NO', { minimumFractionDigits: d, maximumFractionDigits: d });
+const when = t => t ? new Date(t).toLocaleString('nb-NO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 function show(text, button, onClick) {
   main.textContent = '';
   const p = document.createElement('p'); p.textContent = text; main.appendChild(p);
   if (button) { const b = document.createElement('button'); b.textContent = button; b.onclick = onClick; main.appendChild(b); }
 }
+
 // Innloggingsbiblioteket gir ikke alltid et JWT med en gang, så vi prøver flere veier til ett.
 async function getToken(auth, dbg) {
   const isJwt = t => typeof t === 'string' && t.split('.').length === 3;
@@ -64,100 +83,144 @@ async function getToken(auth, dbg) {
   return null;
 }
 
-const $ = id => document.getElementById(id);
-function el(tag, text, cls) { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; }
+const ICONS = {
+  grid: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
+  house: '<path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6"/>',
+  leaf: '<path d="M5 19C5 9 11 5 20 5c0 9-5 14-14 14M5 19l7-7"/>',
+  gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+};
+const COLORS = ['#7eaddb', '#8fc58a', '#e08363', '#d8a747', '#a97a9b'];
+const MODES = { 1: 'Ledig', 2: 'Venter på bil', 3: 'Lader', 5: 'Ferdig ladet' };
+let auth, providers = {}, homes = [], connections = [], files = {}, updated = '', tab = decodeURIComponent(location.hash.slice(1)) || 'oversikt';
+const say = text => { $('melding').textContent = text; };
+const signOut = async () => { await auth.signOut(); location.reload(); };
 
-// Siden «Tilkoblinger». Verdiene sendes til ctl og lagres kryptert; de hentes aldri tilbake hit.
-async function connectionsPage(auth) {
-  const providers = await (await fetch('providers.json')).json();
-  const call = async (method, body, query = '') => {
-    const token = await getToken(auth, []);
-    const r = await fetch(C.ctlUrl + query, { method, headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
-      body: body && JSON.stringify(body) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || 'feil ' + r.status);
-    return j;
+async function api(url, method = 'GET', body) {
+  const token = await getToken(auth, []);
+  const r = await fetch(url, { method, headers: { authorization: 'Bearer ' + token, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || 'feil ' + r.status), { status: r.status });
+  return j;
+}
+async function unzip(b64) {
+  const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  return JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+}
+async function load() {
+  const [data, setup] = await Promise.all([api(C.dataUrl), api(C.ctlUrl)]);
+  files = { ...data.files };
+  for (const [name, gz] of Object.entries(data.gz || {})) files[name] = await unzip(gz);
+  updated = data.ts; homes = setup.homes; connections = setup.connections;
+}
+
+// Det vi kan vise for ett hjem, ut fra filene h<nr>-<kilde>.json.
+const file = (h, source) => files['h' + h.id + '-' + source + '.json'];
+const own = h => connections.filter(c => c.home_id === h.id);
+const has = (h, provider) => own(h).some(c => c.provider === provider);
+const chargers = h => has(h, 'zaptec') ? file(h, 'zaptec')?.chargers || [] : [];
+const thermostats = h => has(h, 'devireg') ? file(h, 'devireg')?.devices || [] : [];
+const last = c => c.rows?.[c.rows.length - 1] || {};
+
+function spark(rows, color) {
+  if (rows.length < 2) return '';
+  const t = rows.map(r => Date.parse(r.t)), max = Math.max(1, ...rows.map(r => r.w || 0));
+  const x = v => (v - t[0]) / (t[t.length - 1] - t[0] || 1) * 300, y = v => 46 - (v || 0) / max * 44;
+  return `<svg class="spark" viewBox="0 0 300 48" preserveAspectRatio="none"><polyline fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke" points="${rows.map((r, i) => x(t[i]).toFixed(1) + ',' + y(r.w).toFixed(1)).join(' ')}"/></svg>`;
+}
+function hero(h, color, link) {
+  const list = own(h), errors = list.filter(c => c.last_error).length;
+  const chip = !list.length ? '<span class="chip s">Ingen tilkoblinger</span>' : errors ? '<span class="chip bad">Feil</span>' : '<span class="chip ok">OK</span>';
+  const keys = [];
+  const temps = thermostats(h).map(d => d.temp).filter(v => v != null);
+  if (temps.length) keys.push(['Temperatur', nf(temps.reduce((a, b) => a + b, 0) / temps.length) + ' °C']);
+  const ch = chargers(h);
+  if (ch.length) keys.push(['Elbillading', nf(ch.reduce((a, c) => a + (last(c).w || 0), 0) / 1000) + ' kW']);
+  keys.push(['Tilkoblinger', list.length]);
+  return `<section class="hero" style="--pl:${color}" ${link ? `data-go="h${h.id}"` : ''}><div class="hl"><span class="hd"></span><h2>${esc(h.name)}</h2>${chip}</div>
+    <div class="hc">${keys.map(([l, v]) => `<div class="hk"><span>${l}</span><b>${v}</b></div>`).join('')}</div></section>`;
+}
+function homeView(h, color) {
+  let out = hero(h, color);
+  const th = thermostats(h);
+  if (th.length) out += '<h3>Gulvvarme</h3><div class="cards">' + th.map(d => `<div class="c"><div class="s">${esc(d.name)}</div><div class="big">${nf(d.temp)} °C</div>
+    <div class="s">${d.connected ? 'Ønsket ' + nf(d.target) + ' °C' : '<span class="bad">Ingen kontakt</span>'}</div></div>`).join('') + '</div>';
+  const ch = chargers(h);
+  if (ch.length) out += '<h3>Elbillader</h3><div class="cards">' + ch.map(c => { const r = last(c); return `<div class="c"><div class="s">${esc(c.name)}</div>
+    <div class="big">${nf((r.w || 0) / 1000)} kW</div><div class="${r.m === 3 ? 'ok' : 's'}">${r.on === 0 ? 'Frakoblet nett' : MODES[r.m] || 'Ukjent status'}</div>
+    ${r.kwh ? `<div class="s">Denne økten: ${nf(r.kwh)} kWh</div>` : ''}${spark(c.rows || [], color)}<div class="s">Sist målt ${when(r.t)}</div></div>`; }).join('') + '</div>';
+  for (const c of own(h).filter(c => c.last_error)) out += `<div class="c bad">${esc(providers[c.provider]?.name || c.provider)}: ${esc(c.last_error)}</div>`;
+  if (!th.length && !ch.length) out += `<div class="c"><div class="s">${own(h).length ? 'Ingen målinger å vise ennå.' : 'Legg til utstyr under Innstillinger.'}</div></div>`;
+  return out;
+}
+
+function settingsView() {
+  const options = Object.entries(providers).map(([id, p]) => `<option value="${id}">${esc(p.name)}</option>`).join('');
+  return `<h3>Tilkoblinger</h3>` + (homes.length ? homes.map(h => `<div class="c" style="margin-bottom:10px">
+      <div class="row"><strong>${esc(h.name)}</strong><button data-del="?home=${h.id}" data-ask="Slette hjemmet ${esc(h.name)} og alle tilkoblingene i det?">Slett hjem</button></div>
+      ${own(h).map(c => `<div class="row"><div><div>${esc(providers[c.provider]?.name || c.provider)}</div>
+        <div class="${c.last_error ? 'bad' : 's'}">${c.last_error ? 'Feil: ' + esc(c.last_error) : c.last_used ? 'Tilkoblet, sist brukt ' + when(c.last_used) : 'Lagret, ikke prøvd ennå'}</div></div>
+        <button data-del="?home=${h.id}&provider=${encodeURIComponent(c.provider)}" data-ask="Fjerne tilkoblingen?">Fjern</button></div>`).join('') || '<div class="row s">Ingen tilkoblinger ennå.</div>'}
+    </div>`).join('') : '<p class="s">Opprett et hjem først.</p>') +
+    (homes.length ? `<h3>Ny tilkobling</h3><form id="ny" class="c" autocomplete="off"><label>Hjem<select id="hjem">${homes.map(h => `<option value="${h.id}">${esc(h.name)}</option>`).join('')}</select></label>
+      <label>Leverandør<select id="valg"><option value="">Velg …</option>${options}</select></label><div id="felt"></div><button id="lagre" hidden>Lagre</button></form>` : '') +
+    `<h3>Nytt hjem</h3><form id="nyttHjem" class="c" autocomplete="off"><label>Navn<input id="hjemNavn" maxlength="60" required></label><button>Opprett hjem</button></form>
+    <h3>Konto</h3><button id="ut">Logg ut</button>`;
+}
+function bindSettings() {
+  const run = async (action, done) => {
+    try { await action(); await load(); render(); say(done); } catch (e) { say('Det gikk ikke: ' + e.message); }
   };
-  const say = text => { $('melding').textContent = text; };
-  const remove = (text, query) => async () => {
-    if (!confirm(text)) return;
-    try { await call('DELETE', null, query); say('Fjernet.'); await list(); }
-    catch (e) { say('Kunne ikke fjerne: ' + e.message); }
-  };
-  const list = async () => {
-    const { homes, connections } = await call('GET');
-    $('liste').textContent = '';
-    if (!homes.length) $('liste').append(el('p', 'Opprett et hjem først. Deretter kan du legge til tilkoblinger.', 'liten'));
-    for (const h of homes) {
-      const head = el('div', '', 'kort'), delHome = el('button', 'Slett hjem');
-      delHome.onclick = remove('Slette hjemmet ' + h.name + ' og alle tilkoblingene i det?', '?home=' + h.id);
-      head.append(el('strong', h.name), delHome); $('liste').append(head);
-      const own = connections.filter(c => c.home_id === h.id);
-      if (!own.length) $('liste').append(el('p', 'Ingen tilkoblinger ennå.', 'liten'));
-      for (const c of own) {
-        const card = el('div', '', 'kort'), info = el('div'), del = el('button', 'Fjern');
-        const name = providers[c.provider]?.name || c.provider;
-        const status = c.last_error ? 'Feil: ' + c.last_error
-          : c.last_used ? 'Tilkoblet, sist brukt ' + new Date(c.last_used).toLocaleString('nb-NO') : 'Lagret, ikke prøvd ennå';
-        info.append(el('div', name), el('div', status, 'liten'));
-        del.onclick = remove('Fjerne ' + name + ' fra ' + h.name + '?', '?home=' + h.id + '&provider=' + encodeURIComponent(c.provider));
-        card.append(info, del); $('liste').append(card);
-      }
-    }
-    const chosen = $('hjem').value;
-    $('hjem').replaceChildren(...homes.map(h => new Option(h.name, h.id)));
-    if (homes.some(h => String(h.id) === chosen)) $('hjem').value = chosen;
-    $('ny').hidden = !homes.length;
-  };
-  $('nyttHjem').onsubmit = async e => {
-    e.preventDefault();
-    try { await call('POST', { home: $('hjemNavn').value }); $('hjemNavn').value = ''; say('Hjemmet er opprettet.'); await list(); }
-    catch (err) { say('Kunne ikke opprette: ' + err.message); }
-  };
-  $('valg').append(new Option('Velg …', ''), ...Object.entries(providers).map(([id, p]) => new Option(p.name, id)));
+  for (const b of main.querySelectorAll('[data-del]')) b.onclick = () => confirm(b.dataset.ask) && run(() => api(C.ctlUrl + b.dataset.del, 'DELETE'), 'Fjernet.');
+  $('nyttHjem').onsubmit = e => { e.preventDefault(); const home = $('hjemNavn').value; run(() => api(C.ctlUrl, 'POST', { home }), 'Hjemmet er opprettet.'); };
+  $('ut').onclick = signOut;
+  if (!$('ny')) return;
   $('valg').onchange = () => {
     $('felt').textContent = ''; say('');
     const p = providers[$('valg').value];
     $('lagre').hidden = !p;
     for (const [name, label] of Object.entries(p?.fields || {})) {
-      const l = el('label', label), i = el('input');
-      i.name = name; i.required = true; i.autocomplete = 'new-password';
+      const l = document.createElement('label'), i = document.createElement('input');
+      l.textContent = label; i.name = name; i.required = true; i.autocomplete = 'new-password';
       i.type = /PASSWORD|SECRET|TOKEN|KEY|PAT/.test(name) ? 'password' : 'text';
       l.append(i); $('felt').append(l);
     }
   };
-  $('ny').onsubmit = async e => {
+  $('ny').onsubmit = e => {
     e.preventDefault();
     const fields = Object.fromEntries([...$('felt').querySelectorAll('input')].map(i => [i.name, i.value]));
-    try {
-      await call('POST', { home_id: Number($('hjem').value), provider: $('valg').value, fields });
-      $('valg').value = ''; $('valg').onchange(); say('Lagret.'); await list();
-    } catch (err) { say('Kunne ikke lagre: ' + err.message); }
+    const body = { home_id: Number($('hjem').value), provider: $('valg').value, fields };
+    run(() => api(C.ctlUrl, 'POST', body), 'Lagret.');
   };
-  $('tilk').hidden = false;
-  await list().catch(e => say('Kunne ikke hente tilkoblingene: ' + e.message));
 }
 
+function render() {
+  const tabs = [['oversikt', 'Oversikt', 'grid'], ...homes.map(h => ['h' + h.id, h.name, 'house']), ['drivhus', 'Drivhus', 'leaf'], ['innstillinger', 'Innstillinger', 'gear']];
+  if (!tabs.some(t => t[0] === tab)) tab = 'oversikt';
+  const color = i => COLORS[i % COLORS.length];
+  const index = homes.findIndex(h => 'h' + h.id === tab);
+  document.body.style.setProperty('--pl', index >= 0 ? color(index) : tab === 'drivhus' ? '#e3b252' : '#7eaddb');
+  if (index >= 0) main.innerHTML = homeView(homes[index], color(index));
+  else if (tab === 'innstillinger') { main.innerHTML = settingsView(); bindSettings(); }
+  else if (tab === 'drivhus') main.innerHTML = '<section class="hero"><div class="hl"><span class="hd"></span><h2>Drivhus</h2></div></section><div class="c s">Ingen utstyr er koblet til drivhuset ennå.</div>';
+  else main.innerHTML = homes.map((h, i) => hero(h, color(i), true)).join('') || '<div class="c s">Opprett ditt første hjem under Innstillinger.</div>';
+  for (const s of main.querySelectorAll('[data-go]')) { s.style.cursor = 'pointer'; s.onclick = () => go(s.dataset.go); }
+  $('nav').innerHTML = tabs.map(([k, label, icon]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}"><svg class="i" viewBox="0 0 24 24">${ICONS[icon]}</svg><span>${esc(label)}</span></button>`).join('');
+  for (const b of $('nav').querySelectorAll('button')) b.onclick = () => go(b.dataset.t);
+  $('upd').textContent = updated ? 'Data fra ' + when(updated) : '';
+}
+function go(t) { tab = t; history.replaceState(null, '', '#' + t); say(''); render(); scrollTo(0, 0); }
+
 (async () => {
-  if (!C.authUrl || !C.dataUrl) return show('Siden er ikke satt opp ennå. Fyll ut config.js.');
-  let auth;
+  if (!C.authUrl || !C.dataUrl || !C.ctlUrl) return show('Siden er ikke satt opp ennå. Fyll ut config.js.');
   try { auth = (await import('https://esm.sh/@neon/auth@0.8.2')).createAuthClient(C.authUrl); }
   catch { return show('Kunne ikke laste innloggingen. Prøv igjen senere.'); }
-  const out = async () => { await auth.signOut(); location.reload(); };
   const s = await auth.getSession().catch(() => null);
   if (!s?.data?.session) return show('Logg inn for å se dataene.', 'Logg inn med Google',
     () => auth.signIn.social({ provider: 'google', callbackURL: location.origin + location.pathname }));
   const dbg = [];
-  const token = await getToken(auth, dbg);
-  if (!token) return show('Fikk ikke token (' + dbg.join(', ') + '). Logg ut og inn på nytt.', 'Logg ut', out);
-  const r = await fetch(C.dataUrl, { headers: { authorization: 'Bearer ' + token } }).catch(() => null);
-  if (!r?.ok) return show(r?.status === 403 ? 'Denne kontoen har ikke tilgang.' : 'Kunne ikke laste data.', 'Logg ut', out);
-  const names = (await r.json()).names || [];
-  show(names.length ? 'Datakilder som er hentet:' : 'Ingen data ennå.', 'Logg ut', out);
-  const ul = document.createElement('ul');
-  for (const n of names) { const li = document.createElement('li'); li.textContent = n.replace(/\.json$/, ''); ul.appendChild(li); }
-  main.appendChild(ul);
-  if (C.ctlUrl) await connectionsPage(auth);
+  if (!await getToken(auth, dbg)) return show('Fikk ikke token (' + dbg.join(', ') + '). Logg ut og inn på nytt.', 'Logg ut', signOut);
+  try { providers = await (await fetch('providers.json')).json(); await load(); render(); }
+  catch (e) { show(e.status === 403 ? 'Denne kontoen har ikke tilgang.' : 'Kunne ikke laste data.', 'Logg ut', signOut); }
 })();
 </script>
 </body>
