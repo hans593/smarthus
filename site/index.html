@@ -94,7 +94,7 @@ const ICONS = {
 };
 const COLORS = ['#7eaddb', '#8fc58a', '#e08363', '#d8a747', '#a97a9b'];
 const MODES = { 1: 'Ledig', 2: 'Venter på bil', 3: 'Lader', 5: 'Ferdig ladet' };
-let auth, providers = {}, control = [], commands = [], homes = [], connections = [], files = {}, updated = '', tab = decodeURIComponent(location.hash.slice(1)) || 'oversikt';
+let auth, providers = {}, controlKey = false, control = [], commands = [], homes = [], connections = [], files = {}, updated = '', tab = decodeURIComponent(location.hash.slice(1)) || 'oversikt';
 const say = text => { $('melding').textContent = text; };
 const signOut = async () => { await auth.signOut(); location.reload(); };
 
@@ -114,7 +114,7 @@ async function load() {
   files = { ...data.files };
   for (const [name, gz] of Object.entries(data.gz || {})) files[name] = await unzip(gz);
   updated = data.ts; homes = setup.homes; connections = setup.connections;
-  control = setup.control || []; commands = setup.commands || [];
+  controlKey = !!setup.controlKey; control = setup.control || []; commands = setup.commands || [];
 }
 
 // Det vi kan vise for ett hjem, ut fra filene h<nr>-<kilde>.json.
@@ -237,6 +237,9 @@ function settingsView() {
         <button data-del="?home=${h.id}&provider=${encodeURIComponent(c.provider)}" data-ask="Fjerne tilkoblingen?">Fjern</button></div>`).join('') || '<div class="row s">Ingen tilkoblinger ennå.</div>'}
     </div>`).join('') : '<p class="s">Opprett et hjem først.</p>') +
     `<h3>Nytt hjem</h3><form id="nyttHjem" class="c" autocomplete="off"><label>Navn<input id="hjemNavn" maxlength="60" required></label><button>Opprett hjem</button></form>
+    <h3>Styring</h3><form id="gh" class="c" autocomplete="off"><div class="s">${controlKey ? 'GitHub-nøkkel er lagret. Styring er slått på for godkjente termostater.' : 'Styring er av. Legg inn en GitHub-nøkkel for å slå den på.'}</div>
+      <label>GitHub-nøkkel<input id="ghNokkel" type="password" autocomplete="new-password" required></label><button>Lagre</button>
+      ${controlKey ? '<button type="button" data-del="?github=1" data-ask="Fjerne nøkkelen og slå av styringen?">Fjern</button>' : ''}</form>
     <h3>Konto</h3><button id="ut">Logg ut</button>`;
 }
 function bindSettings() {
@@ -246,6 +249,7 @@ function bindSettings() {
   for (const b of main.querySelectorAll('[data-del]')) b.onclick = () => confirm(b.dataset.ask) && run(() => api(C.ctlUrl + b.dataset.del, 'DELETE'), 'Fjernet.');
   $('nyttHjem').onsubmit = e => { e.preventDefault(); const home = $('hjemNavn').value; run(() => api(C.ctlUrl, 'POST', { home }), 'Hjemmet er opprettet.'); };
   $('ut').onclick = signOut;
+  $('gh').onsubmit = e => { e.preventDefault(); const github = $('ghNokkel').value; run(() => api(C.ctlUrl, 'POST', { github }), 'Nøkkelen er lagret.'); };
   if (!$('ny')) return;
   $('valg').onchange = () => {
     $('felt').textContent = ''; say('');

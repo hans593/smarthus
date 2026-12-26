@@ -1,6 +1,6 @@
 // Tilkoblinger: lagrer pålogging til leverandører kryptert (AES-256-GCM, nøkkel CRED_KEY). Feltene kan skrives og
 // slettes, men leses aldri tilbake til nettleseren. Styring: bare temperatur på DEVIreg-termostater i command_whitelist,
-// med bekreftelse og logg (tabellen commands). Uten GH_TOKEN og GH_REPO er styringen av. Låser skal bare kunne låses, aldri åpnes.
+// med bekreftelse og logg (tabellen commands). GitHub-nøkkelen legges inn på siden og lagres kryptert; uten den er styringen av. Låser skal bare kunne låses, aldri åpnes.
 import providers from '../site/providers.json';
 const allowed = (process.env.ALLOWED_EMAILS || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
 const origins = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -58,9 +58,13 @@ async function encrypt(context: string, fields: Record<string, string>) {
 }
 
 // Kommandoen legges i kø og utføres av arbeidsflyten styr.yml (samme Python-kode som leser termostaten).
-const controlOn = () => !!(process.env.GH_TOKEN && process.env.GH_REPO);
+const REPO = 'hans593/smarthus';
+const saved = async () => (await sql("select data from app_secrets where name = 'github'"))[0]?.data as string | undefined;
 async function command(req: Request, body: any, email: string) {
-  if (!controlOn()) return json(req, { error: 'styring er ikke slått på ennå' }, 503);
+  const stored = await saved();
+  if (!stored) return json(req, { error: 'styring er ikke slått på ennå' }, 503);
+  let token: string;
+  try { token = (await decrypt('app/github', stored)).token; } catch { return json(req, { error: 'fikk ikke lest GitHub-nøkkelen, legg den inn på nytt' }, 503); }
   const home = Number(body.home_id) || 0, device = String(body.device_id || ''), temp = Number(body.temp);
   if (body.confirm !== true) return json(req, { error: 'kommandoen må bekreftes' }, 400);
   if (!(temp >= 5 && temp <= 28 && Number.isInteger(temp * 2))) return json(req, { error: 'velg 5–28 grader, i hele eller halve' }, 400);
@@ -70,15 +74,23 @@ async function command(req: Request, body: any, email: string) {
     where not exists (select 1 from commands where home_id = $1::int and device_id = $2::text and status in ('venter', 'sender') and created_at > now() - interval '10 minutes')
     returning id`, [home, device, temp, email]);
   if (!rows.length) return json(req, { error: 'forrige kommando er ikke ferdig ennå' }, 409);
-  const r = await fetch(`https://api.github.com/repos/${process.env.GH_REPO}/actions/workflows/styr.yml/dispatches`, {
+  const r = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/styr.yml/dispatches`, {
     method: 'POST', body: JSON.stringify({ ref: 'main' }),
-    headers: { authorization: 'Bearer ' + process.env.GH_TOKEN, accept: 'application/vnd.github+json', 'user-agent': 'smarthus-ctl' },
+    headers: { authorization: 'Bearer ' + token, accept: 'application/vnd.github+json', 'user-agent': 'smarthus-ctl' },
   }).catch(() => null);
   if (!r?.ok) {
     await sql("update commands set status = 'feil', message = 'fikk ikke startet jobben', done_at = now() where id = $1", [rows[0].id]);
     return json(req, { error: 'fikk ikke startet jobben på GitHub' }, 502);
   }
   return json(req, { ok: true });
+}
+
+async function decrypt(context: string, stored: string): Promise<Record<string, string>> {
+  const raw = Uint8Array.from(atob((process.env.CRED_KEY || '').trim()), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+  const all = Uint8Array.from(atob(stored), c => c.charCodeAt(0));
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(0, 12), additionalData: new TextEncoder().encode(context) }, key, all.slice(12));
+  return JSON.parse(new TextDecoder().decode(plain));
 }
 
 // Hjem og tilkoblinger. Hver tilkobling hører til ett hjem; sletting av et hjem sletter tilkoblingene.
@@ -88,11 +100,13 @@ async function connections(req: Request, email: string) {
     return json(req, {
       homes: await sql('select id, name from homes order by id'),
       connections: await sql('select home_id, provider, updated_at, last_used, last_error from credentials'),
-      control: controlOn() ? await sql('select home_id, device_id from command_whitelist') : [],
+      controlKey: !!(await saved()),
+      control: (await saved()) ? await sql('select home_id, device_id from command_whitelist') : [],
       commands: await sql('select home_id, device_id, temp, status, message, created_at from commands order by id desc limit 20'),
     });
   }
   if (req.method === 'DELETE') {
+    if (q.has('github')) { await sql("delete from app_secrets where name = 'github'"); return json(req, { ok: true }); }
     const home = Number(q.get('home')) || 0;
     if (q.get('provider')) await sql('delete from credentials where home_id = $1 and provider = $2', [home, q.get('provider')]);
     else await sql('delete from homes where id = $1', [home]);
@@ -100,6 +114,14 @@ async function connections(req: Request, email: string) {
   }
   if (req.method !== 'POST') return json(req, { error: 'metoden støttes ikke' }, 405);
   const body: any = await req.json().catch(() => null);
+  if (body?.github !== undefined) {
+    const token = String(body.github).trim();
+    if (!/^github_pat_\w{20,}$/.test(token)) return json(req, { error: 'lim inn en «fine-grained» nøkkel som begynner med github_pat_' }, 400);
+    let enc: string;
+    try { enc = await encrypt('app/github', { token }); } catch { return json(req, { error: 'CRED_KEY mangler eller er ugyldig i Neon' }, 503); }
+    await sql(`insert into app_secrets (name, data) values ('github', $1) on conflict (name) do update set data = excluded.data, updated_at = now()`, [enc]);
+    return json(req, { ok: true });
+  }
   if (body?.device_id !== undefined) return command(req, body, email);
   if (typeof body?.home === 'string') {
     const name = body.home.trim();
