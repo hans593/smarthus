@@ -194,14 +194,13 @@ function bindSettings() {
 }
 
 function render() {
-  const tabs = [['oversikt', 'Oversikt', 'grid'], ...homes.map(h => ['h' + h.id, h.name, 'house']), ['drivhus', 'Drivhus', 'leaf'], ['innstillinger', 'Innstillinger', 'gear']];
+  const tabs = [['oversikt', 'Oversikt', 'grid'], ...homes.map(h => ['h' + h.id, h.name, /drivhus/i.test(h.name) ? 'leaf' : 'house']), ['innstillinger', 'Innstillinger', 'gear']];
   if (!tabs.some(t => t[0] === tab)) tab = 'oversikt';
   const color = i => COLORS[i % COLORS.length];
   const index = homes.findIndex(h => 'h' + h.id === tab);
-  document.body.style.setProperty('--pl', index >= 0 ? color(index) : tab === 'drivhus' ? '#e3b252' : '#7eaddb');
+  document.body.style.setProperty('--pl', index >= 0 ? color(index) : '#7eaddb');
   if (index >= 0) main.innerHTML = homeView(homes[index], color(index));
   else if (tab === 'innstillinger') { main.innerHTML = settingsView(); bindSettings(); }
-  else if (tab === 'drivhus') main.innerHTML = '<section class="hero"><div class="hl"><span class="hd"></span><h2>Drivhus</h2></div></section><div class="c s">Ingen utstyr er koblet til drivhuset ennå.</div>';
   else main.innerHTML = homes.map((h, i) => hero(h, color(i), true)).join('') || '<div class="c s">Opprett ditt første hjem under Innstillinger.</div>';
   for (const s of main.querySelectorAll('[data-go]')) { s.style.cursor = 'pointer'; s.onclick = () => go(s.dataset.go); }
   $('nav').innerHTML = tabs.map(([k, label, icon]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}"><svg class="i" viewBox="0 0 24 24">${ICONS[icon]}</svg><span>${esc(label)}</span></button>`).join('');

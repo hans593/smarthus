@@ -18,4 +18,4 @@ Privat smarthus-dashbord. Grunnoppsett: ingen enheter, database eller styring er
 
 ## Ønsket av eieren (ikke bygget ennå)
 - Oversikt per hjem, og styring.
-- Drivhus som eget punkt.
+- Drivhus er ikke en fast fane. Vil man ha det, legges det til under «Nytt hjem» og får egen fane.
