@@ -155,14 +155,14 @@ function homeView(h, color) {
 
 function settingsView() {
   const options = Object.entries(providers).map(([id, p]) => `<option value="${id}">${esc(p.name)}</option>`).join('');
-  return `<h3>Tilkoblinger</h3>` + (homes.length ? homes.map(h => `<div class="c" style="margin-bottom:10px">
+  return (homes.length ? `<h3>Ny tilkobling</h3><form id="ny" class="c" autocomplete="off"><label>Hjem<select id="hjem">${homes.map(h => `<option value="${h.id}">${esc(h.name)}</option>`).join('')}</select></label>
+      <label>Leverandør<select id="valg"><option value="">Velg …</option>${options}</select></label><div id="felt"></div><button id="lagre" hidden>Lagre</button></form>` : '') +
+    `<h3>Tilkoblinger</h3>` + (homes.length ? homes.map(h => `<div class="c" style="margin-bottom:10px">
       <div class="row"><strong>${esc(h.name)}</strong><button data-del="?home=${h.id}" data-ask="Slette hjemmet ${esc(h.name)} og alle tilkoblingene i det?">Slett hjem</button></div>
       ${own(h).map(c => `<div class="row"><div><div>${esc(providers[c.provider]?.name || c.provider)}</div>
         <div class="${c.last_error ? 'bad' : 's'}">${c.last_error ? 'Feil: ' + esc(c.last_error) : c.last_used ? 'Tilkoblet, sist brukt ' + when(c.last_used) : 'Lagret, ikke prøvd ennå'}</div></div>
         <button data-del="?home=${h.id}&provider=${encodeURIComponent(c.provider)}" data-ask="Fjerne tilkoblingen?">Fjern</button></div>`).join('') || '<div class="row s">Ingen tilkoblinger ennå.</div>'}
     </div>`).join('') : '<p class="s">Opprett et hjem først.</p>') +
-    (homes.length ? `<h3>Ny tilkobling</h3><form id="ny" class="c" autocomplete="off"><label>Hjem<select id="hjem">${homes.map(h => `<option value="${h.id}">${esc(h.name)}</option>`).join('')}</select></label>
-      <label>Leverandør<select id="valg"><option value="">Velg …</option>${options}</select></label><div id="felt"></div><button id="lagre" hidden>Lagre</button></form>` : '') +
     `<h3>Nytt hjem</h3><form id="nyttHjem" class="c" autocomplete="off"><label>Navn<input id="hjemNavn" maxlength="60" required></label><button>Opprett hjem</button></form>
     <h3>Konto</h3><button id="ut">Logg ut</button>`;
 }
