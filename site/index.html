@@ -25,6 +25,26 @@ function show(text, button, onClick) {
   const p = document.createElement('p'); p.textContent = text; main.appendChild(p);
   if (button) { const b = document.createElement('button'); b.textContent = button; b.onclick = onClick; main.appendChild(b); }
 }
+// Innloggingsbiblioteket gir ikke alltid et JWT med en gang, så vi prøver flere veier til ett.
+async function getToken(auth, dbg) {
+  const isJwt = t => typeof t === 'string' && t.split('.').length === 3;
+  const ways = [
+    ['sesjon', async () => (await auth.getSession())?.data?.session?.token],
+    ['token()', async () => (await auth.token?.())?.data?.token],
+    ['getJWT', () => auth.getJWTToken()],
+    ['/token', async () => {
+      const r = await fetch(C.authUrl + '/token', { credentials: 'include' });
+      dbg.push('/token svarte ' + r.status);
+      return (r.ok ? (await r.json()).token : null) || r.headers.get('set-auth-jwt');
+    }],
+  ];
+  for (const [name, get] of ways) {
+    try { const t = await get(); if (isJwt(t)) return t; dbg.push(name + ': tom'); }
+    catch { dbg.push(name + ': feil'); }
+  }
+  return null;
+}
+
 (async () => {
   if (!C.authUrl || !C.dataUrl) return show('Siden er ikke satt opp ennå. Fyll ut config.js.');
   let auth;
@@ -34,8 +54,9 @@ function show(text, button, onClick) {
   const s = await auth.getSession().catch(() => null);
   if (!s?.data?.session) return show('Logg inn for å se dataene.', 'Logg inn med Google',
     () => auth.signIn.social({ provider: 'google', callbackURL: location.origin + location.pathname }));
-  const token = await auth.getJWTToken().catch(() => null);
-  if (!token) return show('Fikk ikke token. Logg ut og inn på nytt.', 'Logg ut', out);
+  const dbg = [];
+  const token = await getToken(auth, dbg);
+  if (!token) return show('Fikk ikke token (' + dbg.join(', ') + '). Logg ut og inn på nytt.', 'Logg ut', out);
   const r = await fetch(C.dataUrl, { headers: { authorization: 'Bearer ' + token } }).catch(() => null);
   if (!r?.ok) return show(r?.status === 403 ? 'Denne kontoen har ikke tilgang.' : 'Kunne ikke laste data.', 'Logg ut', out);
   const names = (await r.json()).names || [];
