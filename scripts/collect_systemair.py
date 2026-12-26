@@ -10,7 +10,7 @@ if not (EMAIL and PW):
     print("SYSTEMAIR_EMAIL/PASSWORD mangler, hopper over Systemair"); sys.exit(0)
 TOKEN_URL = "https://sso.systemair.com/auth/realms/iot/protocol/openid-connect/token"
 API = "https://homesolutions.systemair.com/gateway/api"
-SITE = "Hjem"
+SITE = os.environ.get("SITE") or "Hjem"
 OUT = {"error": None, "devices": []}
 
 def done():

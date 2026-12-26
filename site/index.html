@@ -20,9 +20,15 @@ input,select{font:inherit;display:block;width:100%;box-sizing:border-box;padding
 <h1>Smarthus</h1>
 <main id="main">Laster …</main>
 <section id="tilk" hidden>
-<h2>Tilkoblinger</h2>
+<h2>Hjem</h2>
+<form id="nyttHjem" autocomplete="off">
+<label>Nytt hjem<input id="hjemNavn" maxlength="60" required placeholder="For eksempel Hytta"></label>
+<button>Opprett hjem</button>
+</form>
 <div id="liste"></div>
-<form id="ny" autocomplete="off">
+<form id="ny" autocomplete="off" hidden>
+<h2>Ny tilkobling</h2>
+<label>Hjem<select id="hjem" required></select></label>
 <label>Legg til leverandør<select id="valg"></select></label>
 <div id="felt"></div>
 <button id="lagre" hidden>Lagre</button>
@@ -73,22 +79,40 @@ async function connectionsPage(auth) {
     return j;
   };
   const say = text => { $('melding').textContent = text; };
+  const remove = (text, query) => async () => {
+    if (!confirm(text)) return;
+    try { await call('DELETE', null, query); say('Fjernet.'); await list(); }
+    catch (e) { say('Kunne ikke fjerne: ' + e.message); }
+  };
   const list = async () => {
-    const { connections } = await call('GET');
+    const { homes, connections } = await call('GET');
     $('liste').textContent = '';
-    if (!connections.length) $('liste').append(el('p', 'Ingen tilkoblinger ennå.', 'liten'));
-    for (const c of connections) {
-      const card = el('div', '', 'kort'), info = el('div'), del = el('button', 'Fjern');
-      const status = c.last_error ? 'Feil: ' + c.last_error
-        : c.last_used ? 'Tilkoblet, sist brukt ' + new Date(c.last_used).toLocaleString('nb-NO') : 'Lagret, ikke prøvd ennå';
-      info.append(el('div', providers[c.provider]?.name || c.provider), el('div', status, 'liten'));
-      del.onclick = async () => {
-        if (!confirm('Fjerne påloggingen til ' + (providers[c.provider]?.name || c.provider) + '?')) return;
-        try { await call('DELETE', null, '?provider=' + encodeURIComponent(c.provider)); say('Fjernet.'); await list(); }
-        catch (e) { say('Kunne ikke fjerne: ' + e.message); }
-      };
-      card.append(info, del); $('liste').append(card);
+    if (!homes.length) $('liste').append(el('p', 'Opprett et hjem først. Deretter kan du legge til tilkoblinger.', 'liten'));
+    for (const h of homes) {
+      const head = el('div', '', 'kort'), delHome = el('button', 'Slett hjem');
+      delHome.onclick = remove('Slette hjemmet ' + h.name + ' og alle tilkoblingene i det?', '?home=' + h.id);
+      head.append(el('strong', h.name), delHome); $('liste').append(head);
+      const own = connections.filter(c => c.home_id === h.id);
+      if (!own.length) $('liste').append(el('p', 'Ingen tilkoblinger ennå.', 'liten'));
+      for (const c of own) {
+        const card = el('div', '', 'kort'), info = el('div'), del = el('button', 'Fjern');
+        const name = providers[c.provider]?.name || c.provider;
+        const status = c.last_error ? 'Feil: ' + c.last_error
+          : c.last_used ? 'Tilkoblet, sist brukt ' + new Date(c.last_used).toLocaleString('nb-NO') : 'Lagret, ikke prøvd ennå';
+        info.append(el('div', name), el('div', status, 'liten'));
+        del.onclick = remove('Fjerne ' + name + ' fra ' + h.name + '?', '?home=' + h.id + '&provider=' + encodeURIComponent(c.provider));
+        card.append(info, del); $('liste').append(card);
+      }
     }
+    const chosen = $('hjem').value;
+    $('hjem').replaceChildren(...homes.map(h => new Option(h.name, h.id)));
+    if (homes.some(h => String(h.id) === chosen)) $('hjem').value = chosen;
+    $('ny').hidden = !homes.length;
+  };
+  $('nyttHjem').onsubmit = async e => {
+    e.preventDefault();
+    try { await call('POST', { home: $('hjemNavn').value }); $('hjemNavn').value = ''; say('Hjemmet er opprettet.'); await list(); }
+    catch (err) { say('Kunne ikke opprette: ' + err.message); }
   };
   $('valg').append(new Option('Velg …', ''), ...Object.entries(providers).map(([id, p]) => new Option(p.name, id)));
   $('valg').onchange = () => {
@@ -106,7 +130,7 @@ async function connectionsPage(auth) {
     e.preventDefault();
     const fields = Object.fromEntries([...$('felt').querySelectorAll('input')].map(i => [i.name, i.value]));
     try {
-      await call('POST', { provider: $('valg').value, fields });
+      await call('POST', { home_id: Number($('hjem').value), provider: $('valg').value, fields });
       $('valg').value = ''; $('valg').onchange(); say('Lagret.'); await list();
     } catch (err) { say('Kunne ikke lagre: ' + err.message); }
   };

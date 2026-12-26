@@ -45,29 +45,43 @@ function cors(req: Request): Record<string, string> {
 const json = (req: Request, body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors(req), 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
-// Format: base64(iv 12 byte + chiffertekst + tag). Leverandørnavnet bindes til innholdet (AAD).
+// Format: base64(iv 12 byte + chiffertekst + tag). Hjem og leverandør («1/tibber») bindes til innholdet (AAD).
 // Samme format leses av scripts/credentials.py.
-async function encrypt(provider: string, fields: Record<string, string>) {
+async function encrypt(context: string, fields: Record<string, string>) {
   const raw = Uint8Array.from(atob((process.env.CRED_KEY || '').trim()), c => c.charCodeAt(0));
   if (raw.length !== 32) throw new Error('CRED_KEY');
   const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const data = new Uint8Array(await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(provider) }, key, new TextEncoder().encode(JSON.stringify(fields))));
+    { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(context) }, key, new TextEncoder().encode(JSON.stringify(fields))));
   return btoa(String.fromCharCode(...iv, ...data));
 }
 
+// Hjem og tilkoblinger. Hver tilkobling hører til ett hjem; sletting av et hjem sletter tilkoblingene.
 async function connections(req: Request) {
+  const q = new URL(req.url).searchParams;
   if (req.method === 'GET') {
-    const rows = await sql('select provider, updated_at, last_used, last_error from credentials');
-    return json(req, { connections: rows });
+    return json(req, {
+      homes: await sql('select id, name from homes order by id'),
+      connections: await sql('select home_id, provider, updated_at, last_used, last_error from credentials'),
+    });
   }
   if (req.method === 'DELETE') {
-    await sql('delete from credentials where provider = $1', [new URL(req.url).searchParams.get('provider')]);
+    const home = Number(q.get('home')) || 0;
+    if (q.get('provider')) await sql('delete from credentials where home_id = $1 and provider = $2', [home, q.get('provider')]);
+    else await sql('delete from homes where id = $1', [home]);
     return json(req, { ok: true });
   }
   if (req.method !== 'POST') return json(req, { error: 'metoden støttes ikke' }, 405);
   const body: any = await req.json().catch(() => null);
+  if (typeof body?.home === 'string') {
+    const name = body.home.trim();
+    if (!name || name.length > 60) return json(req, { error: 'skriv et navn på hjemmet' }, 400);
+    const rows = await sql('insert into homes (name) values ($1) on conflict (name) do nothing returning id', [name]);
+    return rows.length ? json(req, { ok: true }) : json(req, { error: 'du har allerede et hjem med det navnet' }, 409);
+  }
+  const home = Number(body?.home_id) || 0;
+  if (!(await sql('select 1 from homes where id = $1', [home])).length) return json(req, { error: 'velg et hjem' }, 400);
   const id = String(body?.provider || '');
   if (!Object.hasOwn(providers, id)) return json(req, { error: 'ukjent leverandør' }, 400);
   const fields: Record<string, string> = {};
@@ -77,9 +91,9 @@ async function connections(req: Request) {
     fields[name] = v.trim();
   }
   let data: string;
-  try { data = await encrypt(id, fields); } catch { return json(req, { error: 'CRED_KEY mangler eller er ugyldig i Neon' }, 503); }
-  await sql(`insert into credentials (provider, data) values ($1, $2)
-    on conflict (provider) do update set data = excluded.data, updated_at = now(), last_used = null, last_error = null`, [id, data]);
+  try { data = await encrypt(`${home}/${id}`, fields); } catch { return json(req, { error: 'CRED_KEY mangler eller er ugyldig i Neon' }, 503); }
+  await sql(`insert into credentials (home_id, provider, data) values ($1, $2, $3)
+    on conflict (home_id, provider) do update set data = excluded.data, updated_at = now(), last_used = null, last_error = null`, [home, id, data]);
   return json(req, { ok: true });
 }
 

@@ -4,7 +4,7 @@ import requests, psycopg
 
 CID, SEC = os.environ.get("MIELE_CLIENT_ID"), os.environ.get("MIELE_CLIENT_SECRET")
 VG = os.environ.get("MIELE_VG") or "nb-NO"
-SITE = "Hjem"
+SITE = os.environ.get("SITE") or "Hjem"
 B = "https://api.mcs3.miele.com"
 TOKEN_URL = os.environ.get("MIELE_TOKEN_URL") or "https://auth.domestic.miele-iot.com/partner/realms/mcs/protocol/openid-connect/token"
 LEGACY = "mcs3" in TOKEN_URL

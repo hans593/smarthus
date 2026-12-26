@@ -8,7 +8,7 @@ if not (U and P and K):
     print("OJ_USERNAME/OJ_PASSWORD/OJ_API_KEY mangler, hopper over Microtemp"); sys.exit(0)
 CUST = int(os.environ.get("OJ_CUSTOMER_ID") or 15)
 HOST = os.environ.get("OJ_HOST") or "owd5-mh015-app.ojelectronics.com"
-SITE = "Hjem"
+SITE = os.environ.get("SITE") or "Hjem"
 OUT = {"error": None, "customer": CUST, "thermostats": []}
 
 def done():

@@ -6,7 +6,7 @@ import requests, psycopg
 U, P = os.environ.get("ZAPTEC_USERNAME"), os.environ.get("ZAPTEC_PASSWORD")
 if not U or not P:
     print("ZAPTEC_USERNAME/ZAPTEC_PASSWORD mangler, hopper over Zaptec"); sys.exit(0)
-SITE = "Hjem"
+SITE = os.environ.get("SITE") or "Hjem"
 if incr.hourly_skip("site/zaptec.json", "Zaptec"): sys.exit(0)
 B = "https://api.zaptec.com"
 t = requests.post(B + "/oauth/token", data={"grant_type": "password", "username": U, "password": P}, timeout=30)

@@ -3,6 +3,7 @@
 Privat smarthus-dashbord. Grunnoppsett: ingen enheter, database eller styring er satt opp ennå.
 
 - **Innhenting:** `.github/workflows/collect.yml` (bare manuell start foreløpig) kjører `scripts/run_providers.py`, som henter pålogging fra Neon og kjører scriptene for tilkoblede leverandører.
+- **Hjem:** opprettes på siden (tabellen `homes`); hver tilkobling hører til ett hjem. Datafiler får navnet `h<nr>-<kilde>.json`.
 - **Tilkoblinger:** leverandører og felt står i `site/providers.json`. Pålogging lagres kryptert i tabellen `credentials` (nøkkel `CRED_KEY`, både GitHub-secret og i funksjonen `ctl`).
 - **Visning:** `site/index.html` på GitHub Pages, publiseres manuelt. Neon-adressene står i `site/config.js`.
 - **Data og styring:** Neon-funksjonene `datafn/` og `ctl/`. Begge krever innlogging og e-post på tillatelseslisten. `ctl` styrer ingenting ennå.
@@ -15,6 +16,5 @@ Privat smarthus-dashbord. Grunnoppsett: ingen enheter, database eller styring er
 4. Planlagt innsamling, deretter styring én leverandør om gangen.
 
 ## Ønsket av eieren (ikke bygget ennå)
-- Opprette flere hjem fra siden, slik som i det andre smarthussystemet.
 - Oversikt per hjem, og styring.
 - Drivhus som eget punkt.
