@@ -125,7 +125,7 @@ const chargers = h => has(h, 'zaptec') ? file(h, 'zaptec')?.chargers || [] : [];
 const thermostats = h => has(h, 'devireg') ? file(h, 'devireg')?.devices || [] : [];
 const last = c => c.rows?.[c.rows.length - 1] || {};
 
-// Tibber: timesforbruk og pris (h<nr>-power.json) og sanntid fra Pulse (h<nr>-pulse.json).
+// Tibber: timesforbruk (h<nr>-power.json) og sanntid fra Pulse (h<nr>-pulse.json).
 // En Tibber-konto kan ha flere adresser; bare de som har målt forbruk vises.
 const meters = h => has(h, 'tibber') ? (file(h, 'power')?.homes || []).filter(m => m.hourly?.length) : [];
 const pulse = (h, name) => (file(h, 'pulse')?.homes || []).find(p => p.name === name);
@@ -144,23 +144,20 @@ function bars(title, items, unit, color, decimals = 1) {
 const hm = t => new Date(t).toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' });
 const dm = t => new Date(t).toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' });
 function meterCard(h, m, color, many) {
-  const now = Date.now(), prices = (m.prices || []).filter(p => day(p.from) === day(now) || Date.parse(p.from) > now);
-  const price = (m.prices || []).filter(p => Date.parse(p.from) <= now && now - Date.parse(p.from) < 3600000).pop();
+  const now = Date.now();
   const sum = (list, k) => list.reduce((a, r) => a + (r[k] || 0), 0);
   const days = new Map();
-  for (const r of m.hourly) { const k = day(r.from), d = days.get(k) || { t: r.from, kwh: 0, cost: 0 }; d.kwh += r.kwh || 0; d.cost += r.cost || 0; days.set(k, d); }
+  for (const r of m.hourly) { const k = day(r.from), d = days.get(k) || { t: r.from, kwh: 0 }; d.kwh += r.kwh || 0; days.set(k, d); }
   const latest = [...days.values()].pop(), d = new Date();
   const month = m.hourly.filter(r => new Date(r.from).getMonth() === d.getMonth() && new Date(r.from).getFullYear() === d.getFullYear());
   const live = pulse(h, m.name)?.rows?.slice(-1)[0], fresh = live && now - Date.parse(live.t) < 3600000;
   const figs = [];
   if (fresh) figs.push(['Akkurat nå', nf(live.w / 1000) + ' kW']);
-  if (price) figs.push(['Pris nå', nf(price.total, 2) + ' kr/kWh']);
   figs.push([day(latest.t) === day(now) ? 'I dag' : dm(latest.t), nf(latest.kwh) + ' kWh']);
-  if (month.length) figs.push(['Denne måneden', nf(sum(month, 'kwh'), 0) + ' kWh'], ['Kostnad måneden', nf(sum(month, 'cost'), 0) + ' kr']);
+  if (month.length) figs.push(['Denne måneden', nf(sum(month, 'kwh'), 0) + ' kWh']);
   return `<div class="c wide">${many ? `<div class="s">${esc(m.name)}</div>` : ''}<div class="figs">${figs.map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>
     ${bars('Forbruk time for time', m.hourly.slice(-48).map(r => ({ v: r.kwh, x: dm(r.from) + ' ' + hm(r.from), tip: dm(r.from) + ' kl. ' + hm(r.from) })), 'kWh', color, 2)}
     ${bars('Forbruk per dag', [...days.values()].slice(-30).map(x => ({ v: x.kwh, x: dm(x.t), tip: dm(x.t) })), 'kWh', color)}
-    ${bars('Strømpris i dag og i morgen', prices.map(p => ({ v: p.total, x: dm(p.from) + ' ' + hm(p.from), tip: dm(p.from) + ' kl. ' + hm(p.from) })), 'kr/kWh', '#e3b252', 2)}
     <div class="s" style="margin-top:10px">Siste målte time: ${when(m.hourly[m.hourly.length - 1].from)}</div></div>`;
 }
 function bindGraphs() {
