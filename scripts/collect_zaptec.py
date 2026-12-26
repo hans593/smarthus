@@ -15,7 +15,8 @@ if t.status_code != 200:
 H = {"Authorization": "Bearer " + t.json()["access_token"]}
 # Kun ladere i config/zaptec.json leses (en konto kan også se andres ladere). Tom liste = ingen.
 OWN = set(json.load(open("config/zaptec.json"))["chargers"])
-chs = [c for c in (requests.get(B + "/api/chargers", headers=H, timeout=30).json().get("Data") or []) if c.get("Id") in OWN]
+found = requests.get(B + "/api/chargers", headers=H, timeout=30).json().get("Data") or []
+chs = [c for c in found if c.get("Id") in OWN]
 def num(x):
     try: return float(x)
     except Exception: return None
@@ -40,5 +41,7 @@ with psycopg.connect(os.environ["NEON_DATABASE_URL"]) as con:
         d["rows"].append({"t": ts.isoformat(), "on": f(on), "m": f(mo), "w": f(pw), "kwh": f(se)})
 os.makedirs("site", exist_ok=True)
 out = incr.merge(out, PREV, 30)
-json.dump({"chargers": list(out.values())}, open("site/zaptec.json", "w"))
+# «found» er bare navnene kontoen ser, så eieren kan velge hvilke ladere som skal leses.
+json.dump({"chargers": list(out.values()), "found": [{"id": c.get("Id"), "name": c.get("Name") or c.get("DeviceId")} for c in found]},
+          open("site/zaptec.json", "w"))
 print("Zaptec: ladere", len(rows))
