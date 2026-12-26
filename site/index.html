@@ -218,7 +218,7 @@ function go(t) { tab = t; history.replaceState(null, '', '#' + t); say(''); rend
     () => auth.signIn.social({ provider: 'google', callbackURL: location.origin + location.pathname }));
   const dbg = [];
   if (!await getToken(auth, dbg)) return show('Fikk ikke token (' + dbg.join(', ') + '). Logg ut og inn på nytt.', 'Logg ut', signOut);
-  try { providers = await (await fetch('providers.json')).json(); await load(); render(); }
+  try { providers = await (await fetch('providers.json', { cache: 'no-store' })).json(); await load(); render(); }
   catch (e) { show(e.status === 403 ? 'Denne kontoen har ikke tilgang.' : 'Kunne ikke laste data.', 'Logg ut', signOut); }
 })();
 </script>
