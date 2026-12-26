@@ -1,5 +1,6 @@
 {
  "devireg": {"name":"DEVIreg Smart (gulvvarme)","fields":{"DEVI_OTP":"Engangskode fra DEVIsmart: Settings, Share house, Generate OTP"},"scripts":["collect_devireg.py"]},
+ "danfosslink": {"name":"Danfoss Link (gulvvarme/radiator)","fields":{"DLINK_CODE":"Paringskode fra skjermen på Link CC"},"scripts":["collect_danfosslink.py"]},
  "tibber": {"name":"Tibber (strøm)","fields":{"TIBBER_TOKEN":"Tilgangstoken"},"scripts":["collect_tibber.py","collect_pulse.py"]},
  "zaptec": {"name":"Zaptec (elbillader)","fields":{"ZAPTEC_USERNAME":"Brukernavn","ZAPTEC_PASSWORD":"Passord"},"scripts":["collect_zaptec.py"]},
  "adax": {"name":"Adax (ovner)","fields":{"ADAX_ACCOUNT_ID":"Konto-ID","ADAX_PASSWORD":"API-passord"},"scripts":["collect_adax.py"]},

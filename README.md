@@ -6,6 +6,7 @@ Privat smarthus-dashbord. Grunnoppsett: ingen enheter, database eller styring er
 - **Hjem:** opprettes på siden (tabellen `homes`); hver tilkobling hører til ett hjem. Datafiler får navnet `h<nr>-<kilde>.json`.
 - **Tilkoblinger:** leverandører og felt står i `site/providers.json`. Pålogging lagres kryptert i tabellen `credentials` (nøkkel `CRED_KEY`, både GitHub-secret og i funksjonen `ctl`).
 - **DEVIreg Smart:** `scripts/devireg/` er kopiert fra julienma/devireg-ha (GPL-3.0, se `scripts/devireg/LICENSE`). Paring: start «Koble DEVI», og lagre så engangskoden på siden.
+- **Danfoss Link:** `scripts/dlink/` er kopiert fra Ole-JH/ha-danfoss-link (MIT, se `scripts/dlink/LICENSE` og `NOTICE.md`). Bare lesing. Paring: start «Koble Danfoss Link», og lagre så paringskoden fra CC-skjermen på siden.
 - **Visning:** `site/index.html` på GitHub Pages, publiseres manuelt. Neon-adressene står i `site/config.js`.
 - **Data og styring:** Neon-funksjonene `datafn/` og `ctl/`. Begge krever innlogging og e-post på tillatelseslisten. `ctl` styrer ingenting ennå.
 - **Enheter:** legges i `config/`.

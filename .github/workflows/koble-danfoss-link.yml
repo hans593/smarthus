@@ -1,0 +1,27 @@
+name: Koble Danfoss Link
+# Startes før paringskoden lages på CC-skjermen: venter til koden er lagret på siden, parer og leser rommene (bare lesing).
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: collect
+  cancel-in-progress: false
+jobs:
+  koble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "psycopg[binary]" cryptography ecdsa==0.19.2 asn1crypto==1.5.1
+      - run: python scripts/run_providers.py
+        env:
+          WAIT_FOR: danfosslink
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          CRED_KEY: ${{ secrets.CRED_KEY }}
+      - run: python scripts/upload_site.py
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}

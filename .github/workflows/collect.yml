@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: pip install requests "psycopg[binary]" cryptography websockets PyNaCl
+      - run: pip install requests "psycopg[binary]" cryptography websockets PyNaCl ecdsa==0.19.2 asn1crypto==1.5.1
       - run: npm install --no-save --no-audit --no-fund amazon-cognito-identity-js@6.3.22 aws-iot-device-sdk node-fetch@2
         continue-on-error: true
       - run: python scripts/run_providers.py

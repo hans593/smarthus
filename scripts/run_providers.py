@@ -21,7 +21,7 @@ def waiting_for_code(row):
     if row[4]:
         return False  # koden er allerede prøvd; vent på en ny
     try:
-        return "DEVI_OTP" in json.loads(decrypt(f"{row[0]}/{row[2]}", row[3]))
+        return bool({"DEVI_OTP", "DLINK_CODE"} & json.loads(decrypt(f"{row[0]}/{row[2]}", row[3])).keys())
     except Exception:
         return True  # vis heller feilen under enn å vente
 
