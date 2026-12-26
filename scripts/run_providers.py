@@ -4,15 +4,36 @@ feilmelding lagres i databasen, uten hemmeligheter, og vises på siden «Tilkobl
 import json, os, shutil, subprocess, sys, time
 from pathlib import Path
 import psycopg
-from credentials import decrypt
+from credentials import decrypt, encrypt
 
 root = Path(__file__).resolve().parent.parent
 providers = json.loads((root / "site/providers.json").read_text(encoding="utf-8"))
 url = os.environ["NEON_DATABASE_URL"]
 slow = os.environ.get("SLOW") == "true" or time.gmtime().tm_min < 20  # trege kilder: en gang i timen
 
-with psycopg.connect(url, autocommit=True) as con:
-    rows = con.execute("select c.home_id, h.name, c.provider, c.data from credentials c join homes h on h.id = c.home_id").fetchall()
+def connections():
+    with psycopg.connect(url, autocommit=True) as con:
+        rows = con.execute("select c.home_id, h.name, c.provider, c.data from credentials c join homes h on h.id = c.home_id").fetchall()
+    only = os.environ.get("WAIT_FOR")
+    return [r for r in rows if not only or r[2] == only]
+
+def waiting_for_code(row):
+    try:
+        return "DEVI_OTP" in json.loads(decrypt(f"{row[0]}/{row[2]}", row[3]))
+    except Exception:
+        return True  # vis heller feilen under enn å vente
+
+# Paring: en engangskode varer kort, så jobben startes først og venter til koden lagres på siden.
+rows = connections()
+if os.environ.get("WAIT_FOR"):
+    print("Klar. Lag koden i appen og lagre den på siden nå (venter i 15 minutter).", flush=True)
+    end = time.time() + 900
+    while not any(map(waiting_for_code, rows)):
+        if time.time() > end:
+            raise SystemExit("Ingen kode ble lagret.")
+        time.sleep(5)
+        rows = connections()
+    rows = [r for r in rows if waiting_for_code(r)]
 
 def reported_error(work, since):
     """Flere scripts avslutter med 0 og skriver heller feilen i site/<kilde>.json."""
@@ -57,6 +78,7 @@ for home, home_name, name, data in rows:
     # Egen arbeidsmappe per hjem, så to hjem med samme leverandør ikke overskriver hverandres filer.
     work = root / "work" / f"h{home}"
     (work / "site").mkdir(parents=True, exist_ok=True)
+    shutil.copytree(root / "config", work / "config", dirs_exist_ok=True)  # scriptene leser config/ relativt
     try:
         fields = json.loads(decrypt(f"{home}/{name}", data))
     except Exception:
@@ -68,6 +90,13 @@ for home, home_name, name, data in rows:
             con.execute(f"create schema if not exists h{int(home)}")
         secrets = [*fields.values(), url, env["NEON_DATABASE_URL"], os.environ["CRED_KEY"]]
         error = next(filter(None, [run(s, work, env, secrets) for s in p["scripts"]]), None)
+        # Fornyet pålogging (f.eks. nøkkelen etter paring) lagres kryptert i stedet for den gamle.
+        renew = work / "renew.json"
+        if renew.exists():
+            sealed = encrypt(f"{home}/{name}", renew.read_text(encoding="utf-8"))
+            renew.unlink()
+            with psycopg.connect(url, autocommit=True) as con:
+                con.execute("update credentials set data = %s where home_id = %s and provider = %s", (sealed, home, name))
     with psycopg.connect(url, autocommit=True) as con:
         con.execute("update credentials set last_used = now(), last_error = %s where home_id = %s and provider = %s", (error, home, name))
     print(f"hjem {home}, {name}: {'feil (se Tilkoblinger)' if error else 'ok'}")

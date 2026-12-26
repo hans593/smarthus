@@ -5,6 +5,7 @@ Privat smarthus-dashbord. Grunnoppsett: ingen enheter, database eller styring er
 - **Innhenting:** `.github/workflows/collect.yml` (bare manuell start foreløpig) kjører `scripts/run_providers.py`, som henter pålogging fra Neon og kjører scriptene for tilkoblede leverandører.
 - **Hjem:** opprettes på siden (tabellen `homes`); hver tilkobling hører til ett hjem. Datafiler får navnet `h<nr>-<kilde>.json`.
 - **Tilkoblinger:** leverandører og felt står i `site/providers.json`. Pålogging lagres kryptert i tabellen `credentials` (nøkkel `CRED_KEY`, både GitHub-secret og i funksjonen `ctl`).
+- **DEVIreg Smart:** `scripts/devireg/` er kopiert fra julienma/devireg-ha (GPL-3.0, se `scripts/devireg/LICENSE`). Paring: start «Koble DEVI», og lagre så engangskoden på siden.
 - **Visning:** `site/index.html` på GitHub Pages, publiseres manuelt. Neon-adressene står i `site/config.js`.
 - **Data og styring:** Neon-funksjonene `datafn/` og `ctl/`. Begge krever innlogging og e-post på tillatelseslisten. `ctl` styrer ingenting ennå.
 - **Enheter:** legges i `config/`.

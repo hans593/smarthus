@@ -13,7 +13,7 @@ echo "Leverandørlisten"
 if python3 -c "import json,os;[os.stat('scripts/'+s) for p in json.load(open('site/providers.json')).values() for s in p['scripts']]" 2>/tmp/sjekk_err; then ok "providers.json"; else bad "providers.json: $(tail -c 200 /tmp/sjekk_err)"; fi
 
 echo "Python-scripts"
-for f in scripts/*.py; do python3 -m py_compile "$f" 2>/tmp/sjekk_err && ok "$f" || bad "$f: $(head -c 200 /tmp/sjekk_err)"; done
+for f in scripts/*.py scripts/devireg/*.py scripts/devireg/sdg/*.py; do python3 -m py_compile "$f" 2>/tmp/sjekk_err && ok "$f" || bad "$f: $(head -c 200 /tmp/sjekk_err)"; done
 find scripts -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null
 
 echo "Workflow-filer"
