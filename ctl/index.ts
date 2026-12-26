@@ -66,8 +66,8 @@ async function command(req: Request, body: any, email: string) {
   if (!(temp >= 5 && temp <= 28 && Number.isInteger(temp * 2))) return json(req, { error: 'velg 5–28 grader, i hele eller halve' }, 400);
   if (!(await sql('select 1 from command_whitelist where home_id = $1 and device_id = $2', [home, device])).length)
     return json(req, { error: 'termostaten er ikke godkjent for styring' }, 403);
-  const rows = await sql(`insert into commands (home_id, device_id, temp, requested_by) select $1, $2, $3, $4
-    where not exists (select 1 from commands where home_id = $1 and device_id = $2 and status in ('venter', 'sender') and created_at > now() - interval '10 minutes')
+  const rows = await sql(`insert into commands (home_id, device_id, temp, requested_by) select $1::int, $2::text, $3::numeric, $4::text
+    where not exists (select 1 from commands where home_id = $1::int and device_id = $2::text and status in ('venter', 'sender') and created_at > now() - interval '10 minutes')
     returning id`, [home, device, temp, email]);
   if (!rows.length) return json(req, { error: 'forrige kommando er ikke ferdig ennå' }, 409);
   const r = await fetch(`https://api.github.com/repos/${process.env.GH_REPO}/actions/workflows/styr.yml/dispatches`, {
