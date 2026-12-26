@@ -121,9 +121,29 @@ const chargers = h => has(h, 'zaptec') ? file(h, 'zaptec')?.chargers || [] : [];
 const thermostats = h => has(h, 'devireg') ? file(h, 'devireg')?.devices || [] : [];
 const last = c => c.rows?.[c.rows.length - 1] || {};
 
+// Tibber: timesforbruk og pris (h<nr>-power.json) og sanntid fra Pulse (h<nr>-pulse.json).
+const meters = h => has(h, 'tibber') ? file(h, 'power')?.homes || [] : [];
+const pulse = (h, name) => (file(h, 'pulse')?.homes || []).find(p => p.name === name);
+const day = t => new Date(t).toDateString();
+function meterCard(h, m, color) {
+  const now = Date.now(), price = m.prices?.filter(p => Date.parse(p.from) <= now).pop();
+  const today = (m.hourly || []).filter(r => day(r.from) === day(now));
+  const month = (m.hourly || []).filter(r => new Date(r.from).getMonth() === new Date().getMonth() && new Date(r.from).getFullYear() === new Date().getFullYear());
+  const sum = (list, k) => list.reduce((a, r) => a + (r[k] || 0), 0);
+  const live = pulse(h, m.name)?.rows?.slice(-1)[0];
+  const fresh = live && now - Date.parse(live.t) < 3600000;
+  return `<div class="c"><div class="s">${esc(m.name || 'Strømmåler')}</div>
+    <div class="big">${fresh ? nf(live.w / 1000) + ' kW' : today.length ? nf(sum(today, 'kwh')) + ' kWh' : '–'}</div>
+    <div class="s">${fresh ? 'Målt ' + when(live.t) : 'Forbruk i dag'}</div>
+    ${fresh && today.length ? `<div class="s">I dag: ${nf(sum(today, 'kwh'))} kWh</div>` : ''}
+    ${price ? `<div class="s">Strømpris nå: ${nf(price.total, 2)} kr/kWh</div>` : ''}
+    ${month.length ? `<div class="s">Denne måneden: ${nf(sum(month, 'kwh'), 0)} kWh, ${nf(sum(month, 'cost'), 0)} kr</div>` : ''}
+    ${spark((m.hourly || []).slice(-48).map(r => ({ t: r.from, w: r.kwh })), color)}<div class="s">Siste 48 målte timer</div></div>`;
+}
+
 function spark(rows, color) {
   if (rows.length < 2) return '';
-  const t = rows.map(r => Date.parse(r.t)), max = Math.max(1, ...rows.map(r => r.w || 0));
+  const t = rows.map(r => Date.parse(r.t)), max = Math.max(0.1, ...rows.map(r => r.w || 0));
   const x = v => (v - t[0]) / (t[t.length - 1] - t[0] || 1) * 300, y = v => 46 - (v || 0) / max * 44;
   return `<svg class="spark" viewBox="0 0 300 48" preserveAspectRatio="none"><polyline fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke" points="${rows.map((r, i) => x(t[i]).toFixed(1) + ',' + y(r.w).toFixed(1)).join(' ')}"/></svg>`;
 }
@@ -144,12 +164,14 @@ function homeView(h, color) {
   const th = thermostats(h);
   if (th.length) out += '<h3>Gulvvarme</h3><div class="cards">' + th.map(d => `<div class="c"><div class="s">${esc(d.name)}</div><div class="big">${nf(d.temp)} °C</div>
     <div class="s">${d.connected ? 'Ønsket ' + nf(d.target) + ' °C' : '<span class="bad">Ingen kontakt</span>'}</div></div>`).join('') + '</div>';
+  const mt = meters(h);
+  if (mt.length) out += '<h3>Strøm</h3><div class="cards">' + mt.map(m => meterCard(h, m, color)).join('') + '</div>';
   const ch = chargers(h);
   if (ch.length) out += '<h3>Elbillader</h3><div class="cards">' + ch.map(c => { const r = last(c); return `<div class="c"><div class="s">${esc(c.name)}</div>
     <div class="big">${nf((r.w || 0) / 1000)} kW</div><div class="${r.m === 3 ? 'ok' : 's'}">${r.on === 0 ? 'Frakoblet nett' : MODES[r.m] || 'Ukjent status'}</div>
     ${r.kwh ? `<div class="s">Denne økten: ${nf(r.kwh)} kWh</div>` : ''}${spark(c.rows || [], color)}<div class="s">Sist målt ${when(r.t)}</div></div>`; }).join('') + '</div>';
   for (const c of own(h).filter(c => c.last_error)) out += `<div class="c bad">${esc(providers[c.provider]?.name || c.provider)}: ${esc(c.last_error)}</div>`;
-  if (!th.length && !ch.length) out += `<div class="c"><div class="s">${own(h).length ? 'Ingen målinger å vise ennå.' : 'Legg til utstyr under Innstillinger.'}</div></div>`;
+  if (!th.length && !ch.length && !mt.length) out += `<div class="c"><div class="s">${own(h).length ? 'Ingen målinger å vise ennå.' : 'Legg til utstyr under Innstillinger.'}</div></div>`;
   return out;
 }
 
