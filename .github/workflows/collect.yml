@@ -1,7 +1,9 @@
 name: Hent målinger
-# Bare manuell start til lesingen er testet. Pålogging legges inn på siden «Tilkoblinger».
+# Henter hver halvtime (trege kilder en gang i timen), og kan startes for hånd. Pålogging legges inn på siden «Tilkoblinger».
 # Eneste hemmeligheter her: NEON_DATABASE_URL og CRED_KEY.
 on:
+  schedule:
+    - cron: "7,37 * * * *"
   workflow_dispatch:
     inputs:
       slow:
